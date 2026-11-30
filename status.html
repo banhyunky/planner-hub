@@ -37,6 +37,25 @@ body{font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#F2
 .hi-badge{display:inline-block;font-size:.68rem;color:#3182F6;background:#EFF6FF;padding:2px 7px;border-radius:999px;margin-left:5px;font-weight:700;vertical-align:middle}
 .planner-sel-wrap{margin-bottom:12px}
 .planner-sel{width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;background:#fff url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6"><path d="M0 0l5 6 5-6z" fill="%238B95A1"/></svg>') no-repeat right 14px center;border:1px solid #E5E8EB;border-radius:14px;padding:12px 36px 12px 16px;font-size:.92rem;font-weight:700;color:#191F28}
+.trend-card{background:#fff;border-radius:20px;box-shadow:0 2px 8px rgba(0,0,0,.04);padding:20px;margin-bottom:14px}
+.trend-sub{font-size:.72rem;color:#8B95A1;margin:-8px 0 14px}
+.trend-chart{display:flex;align-items:flex-end;gap:4px;height:130px;border-bottom:1px solid #EEF0F3}
+.trend-col{flex:1;position:relative;height:100%;display:flex;align-items:flex-end;justify-content:center}
+.trend-bar{width:70%;background:#3182F6;border-radius:5px 5px 0 0;min-height:2px;position:relative}
+.trend-bar.nil{background:#EEF0F3}
+.trend-val{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font-size:.62rem;font-weight:700;color:#191F28;white-space:nowrap}
+.trend-med{position:absolute;left:-2px;right:-2px;border-top:2px dotted #F59E0B;pointer-events:none}
+.trend-xs{display:flex;gap:4px;margin-top:5px}
+.trend-xs div{flex:1;text-align:center;font-size:.6rem;color:#8B95A1}
+.trend-legend{font-size:.68rem;color:#8B95A1;margin-top:10px}
+.trend-legend i{display:inline-block;width:14px;border-top:2px dotted #F59E0B;vertical-align:middle;margin-right:4px}
+.trend-pos{margin-top:14px;border-top:1px solid #EEF0F3;padding-top:12px}
+.trend-pos-t{font-size:.76rem;font-weight:700;margin-bottom:8px}
+.trend-bands{display:flex;gap:4px}
+.trend-band{flex:1;text-align:center;border-radius:8px;background:#F2F4F6;color:#8B95A1;padding:7px 2px}
+.trend-band b{display:block;font-size:.76rem}
+.trend-band span{display:block;font-size:.6rem;margin-top:2px}
+.trend-band.on{background:#3182F6;color:#fff}
 .hist-card{background:#fff;border-radius:20px;box-shadow:0 2px 8px rgba(0,0,0,.04);padding:20px;margin-bottom:14px}
 .hist-title{font-size:.95rem;font-weight:800;margin-bottom:14px}
 .hist-bar-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
@@ -139,6 +158,7 @@ body{font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#F2
     <div id="hiRoot">
       <div class="state-box"><div class="state-icon">⏳</div><p>불러오는 중...</p></div>
     </div>
+    <div id="trendRoot"></div>
     <div id="histRoot"></div>
   </div>
 </div>
@@ -172,7 +192,7 @@ function callQuoteApi(fn, args) {
   function Run(s, f) { this._s = s; this._f = f; }
   Run.prototype.withSuccessHandler = function (fn) { return new Run(fn, this._f); };
   Run.prototype.withFailureHandler = function (fn) { return new Run(this._s, fn); };
-  ['getMyStatus', 'getMyCommissionHistory', 'getCommissionSimBase', 'saveCommissionGoal', 'getCommissionGoal'].forEach(function (fn) {
+  ['getMyStatus', 'getMyCommissionHistory', 'getMyTrend', 'getCommissionSimBase', 'saveCommissionGoal', 'getCommissionGoal'].forEach(function (fn) {
     Run.prototype[fn] = function () {
       var s = this._s, f = this._f, args = [].slice.call(arguments);
       fetch(STATUS_API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }) })
@@ -208,6 +228,7 @@ function renderPlannerSelect(list, current) {
     CURRENT_TARGET = name;
     loadMyStatus(name);
     loadHistory(name);
+    loadTrend(name);
     loadSimBase(name);
   });
 }
@@ -716,9 +737,57 @@ function renderHistory(res) {
   $('histRoot').innerHTML = html;
 }
 
+// ── 월별 판매 추이(본인 건수 + 지사 중앙값 + 내 구간) ──
+function loadTrend(targetName) {
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (!res || res.error || !res.months || !res.months.length) { $('trendRoot').innerHTML = ''; return; }
+      renderTrend(res);
+    })
+    .withFailureHandler(function () { $('trendRoot').innerHTML = ''; })
+    .getMyTrend(authCred(), targetName || '');
+}
+
+function renderTrend(res) {
+  var n = res.months.length;
+  var max = 1;
+  res.series.concat(res.median).forEach(function (v) { if (v !== null && v > max) max = v; });
+  var H = 130;
+  var cols = '', xs = '';
+  for (var i = 0; i < n; i++) {
+    var v = res.series[i], md = res.median[i];
+    var h = v === null ? 2 : Math.max(2, Math.round(v / max * (H - 16)));
+    cols += '<div class="trend-col"><div class="trend-bar' + (v === null ? ' nil' : '') + '" style="height:' + h + 'px">' +
+      (v !== null ? '<span class="trend-val">' + v + '</span>' : '') + '</div>' +
+      (md !== null ? '<div class="trend-med" style="bottom:' + Math.round(md / max * (H - 16)) + 'px"></div>' : '') + '</div>';
+    xs += '<div>' + parseInt(res.months[i].slice(5), 10) + '월</div>';
+  }
+  var html = '<div class="trend-card">';
+  html += '<div class="trend-title hist-title">월별 판매 추이' + (res.isTeamView ? ' <span class="hi-badge">지사 전체</span>' : '') + '</div>';
+  html += '<div class="trend-sub">최근 ' + n + '개월 · 정산 확정 건수</div>';
+  if (res.isTeamView) {
+    html += '<div class="hi-note">플래너를 선택하면 해당 플래너의 추이가 보여요.</div>';
+  } else {
+    html += '<div class="trend-chart">' + cols + '</div><div class="trend-xs">' + xs + '</div>';
+    html += '<div class="trend-legend"><i></i>지사 플래너 중앙값 (활동 플래너 기준)</div>';
+    var p = res.position;
+    if (p && p.bands) {
+      html += '<div class="trend-pos"><div class="trend-pos-t">' + parseInt(p.ym.slice(5), 10) + '월 지사 활동 구간 참고 · ' + p.mine + '건</div><div class="trend-bands">';
+      p.bands.forEach(function (b) {
+        html += '<div class="trend-band' + (b.key === p.key ? ' on' : '') + '"><b>' + esc(b.label) + '</b><span>' + esc(b.range) + '</span></div>';
+      });
+      html += '</div></div>';
+    }
+  }
+  html += '<div class="hi-note">내 건수만 보여요. 구간은 참고용이며 평가나 순위가 아니에요. 이번달은 위 카드에서 확인하세요.</div>';
+  html += '</div>';
+  $('trendRoot').innerHTML = html;
+}
+
 loadSimBase();
 loadMyStatus();
 loadHistory();
+loadTrend();
 </script>
 </body>
 </html>
