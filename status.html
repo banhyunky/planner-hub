@@ -751,7 +751,7 @@ function loadTrend(targetName) {
 function renderTrend(res) {
   var n = res.months.length;
   var max = 1;
-  res.series.concat(res.median).forEach(function (v) { if (v !== null && v > max) max = v; });
+  (res.isTeamView ? res.series : res.series.concat(res.median)).forEach(function (v) { if (v !== null && v > max) max = v; });
   var H = 130;
   var cols = '', xs = '';
   for (var i = 0; i < n; i++) {
@@ -759,17 +759,16 @@ function renderTrend(res) {
     var h = v === null ? 2 : Math.max(2, Math.round(v / max * (H - 16)));
     cols += '<div class="trend-col"><div class="trend-bar' + (v === null ? ' nil' : '') + '" style="height:' + h + 'px">' +
       (v !== null ? '<span class="trend-val">' + v + '</span>' : '') + '</div>' +
-      (md !== null ? '<div class="trend-med" style="bottom:' + Math.round(md / max * (H - 16)) + 'px"></div>' : '') + '</div>';
+      (md !== null && !res.isTeamView ? '<div class="trend-med" style="bottom:' + Math.round(md / max * (H - 16)) + 'px"></div>' : '') + '</div>';
     xs += '<div>' + parseInt(res.months[i].slice(5), 10) + '월</div>';
   }
   var html = '<div class="trend-card">';
   html += '<div class="trend-title hist-title">월별 판매 추이' + (res.isTeamView ? ' <span class="hi-badge">지사 전체</span>' : '') + '</div>';
   html += '<div class="trend-sub">최근 ' + n + '개월 · 정산 확정 건수</div>';
-  if (res.isTeamView) {
-    html += '<div class="hi-note">플래너를 선택하면 해당 플래너의 추이가 보여요.</div>';
-  } else {
+  {
     html += '<div class="trend-chart">' + cols + '</div><div class="trend-xs">' + xs + '</div>';
-    html += '<div class="trend-legend"><i></i>지사 플래너 중앙값 (활동 플래너 기준)</div>';
+    if (res.isTeamView) html += '<div class="trend-legend">지사 전체 합계 · 플래너를 선택하면 개인 추이가 보여요</div>';
+    else html += '<div class="trend-legend"><i></i>지사 플래너 중앙값 (활동 플래너 기준)</div>';
     var p = res.position;
     if (p && p.bands) {
       html += '<div class="trend-pos"><div class="trend-pos-t">' + parseInt(p.ym.slice(5), 10) + '월 지사 활동 구간 참고 · ' + p.mine + '건</div><div class="trend-bands">';
@@ -779,7 +778,7 @@ function renderTrend(res) {
       html += '</div></div>';
     }
   }
-  html += '<div class="hi-note">내 건수만 보여요. 구간은 참고용이며 평가나 순위가 아니에요. 이번달은 위 카드에서 확인하세요.</div>';
+  html += '<div class="hi-note">' + (res.isTeamView ? '지사 전체 정산 건수 합계예요. ' : '내 건수만 보여요. 구간은 참고용이며 평가나 순위가 아니에요. ') + '이번달은 위 카드에서 확인하세요.</div>';
   html += '</div>';
   $('trendRoot').innerHTML = html;
 }
