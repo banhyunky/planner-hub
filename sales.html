@@ -201,6 +201,12 @@ input,select,button,textarea{font-family:inherit}
       <label class="file-btn">파일 선택 또는 끌어다 놓기 (.xls, .xlsx)<input type="file" accept=".xls,.xlsx" onchange="onOwnFile(this)"></label>
       <div class="pv" id="pvOwn"></div>
     </div>
+    <div class="up-card">
+      <div class="up-head"><div class="up-ico" style="background:#F3E8FF">🧾</div>
+        <div><div class="up-title">수수료 명세표 PDF</div><div class="up-desc">플래너 수수료 지급명세서 PDF — 플래너별 최종지급액·수수료·총판매건·처리율을 읽어 수수료상담관리 시트에 넣어요. 같은 달을 다시 올리면 그달 줄을 새로 바꿉니다.</div></div></div>
+      <label class="file-btn">파일 선택 또는 끌어다 놓기 (.pdf)<input type="file" accept=".pdf" onchange="onStmtFile(this)"></label>
+      <div class="pv" id="pvStmt"></div>
+    </div>
     <div class="card">
       <button class="manual-toggle" onclick="toggleManual()" id="manualBtn">직접 입력·수정 열기 ▾</button>
       <div id="manualRoot" style="display:none"></div>
@@ -644,6 +650,80 @@ function commitOwn() {
   api('saveProcessInput', P.ym, null, owns, G.bk || null, { replace: true }).then(function (r) {
     _ownPending = null; $('pvOwn').innerHTML = '<div class="pv-ok">✅ ' + esc(r.ym) + ' 소유권 ' + r.owns + '명 저장 완료</div>';
     showToast('소유권 저장 완료'); G.input = null; loadDash();
+  }).catch(function (e) { b.disabled = false; b.textContent = '다시 저장'; showToast(e.message); });
+}
+// 수수료 명세표 PDF(플래너별 1~2쪽) → [{ym,name,final,sale,maint,incentive,bonus,etc,count,rate,deduct}]
+// sale = 판매 블록 '계', etc = 지사프로모션 + 기타수당 (판매 블록 안)
+function readPdfPages(file) {
+  return loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'pdfjsLib').then(function (lib) {
+    lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    return file.arrayBuffer().then(function (buf) { return lib.getDocument({ data: new Uint8Array(buf) }).promise; }).then(function (pdf) {
+      var pages = [], p = Promise.resolve();
+      for (var i = 1; i <= pdf.numPages; i++) {
+        (function (n) {
+          p = p.then(function () { return pdf.getPage(n); }).then(function (pg) { return pg.getTextContent(); })
+            .then(function (tc) { pages.push(pdfItemsToLines(tc.items)); });
+        })(i);
+      }
+      return p.then(function () { return pages; });
+    });
+  });
+}
+function parseStmtPages(pages) {
+  var blocks = [], cur = null;
+  pages.forEach(function (lines) {
+    var t = lines.join('\n');
+    var nm = t.match(/성\s*명\s*([가-힣]{2,5})/);
+    if (/플래너\s*수수료\s*지급명세서/.test(t) && nm) { cur = { name: nm[1], text: '' }; blocks.push(cur); }
+    if (cur) cur.text += '\n' + t;
+  });
+  var num = function (s) { return parseInt(String(s).replace(/,/g, ''), 10) || 0; };
+  var out = [];
+  blocks.forEach(function (c) {
+    var t = c.text;
+    var pick = function (re) { var r = t.match(re); return r ? r[1] : null; };
+    var ymm = t.match(/(20\d{2})\s*년\s*(\d{1,2})\s*월/);
+    var fin = pick(/최종\s*지급액\s*([\d,]+)/), cnt = pick(/총\s*판매\s*\(건\)\s*([\d.]+)/), rate = pick(/처리율\s*:\s*([\d.]+)\s*%/);
+    if (!ymm || fin === null || cnt === null) return;
+    out.push({
+      ym: ymm[1] + '-' + ('0' + ymm[2]).slice(-2), name: c.name, final: num(fin),
+      sale: num(pick(/(?:^|\s)계\s+([\d,]+)/)), maint: num(pick(/유지\s*\/\s*관리\s*수수료\s*([\d,]+)/)),
+      incentive: num(pick(/매출장려수수료\s*([\d,]+)/)), bonus: num(pick(/시상금\s*([\d,]+)/)),
+      etc: num(pick(/지사프로모션\s*([\d,]+)/)) + num(pick(/기타수당\s*([\d,]+)/)),
+      count: parseFloat(cnt) || 0, rate: rate === null ? null : parseFloat(rate), deduct: num(pick(/공제합계\s*([\d,]+)/))
+    });
+  });
+  return out;
+}
+var _stmtPending = null;
+function onStmtFile(inp) {
+  var f = inp.files[0]; inp.value = ''; if (!f) return;
+  var box = $('pvStmt'); box.innerHTML = '<div class="state-box">⏳ 읽는 중...</div>'; _stmtPending = null;
+  readPdfPages(f).then(function (pages) {
+    var rows = parseStmtPages(pages);
+    if (!rows.length) throw new Error('PDF에서 수수료 명세표를 찾지 못했습니다. 「플래너 수수료 지급명세서」 PDF가 맞는지 확인해 주세요.');
+    var yms = {}; rows.forEach(function (r) { yms[r.ym] = (yms[r.ym] || 0) + 1; });
+    var ym = Object.keys(yms).sort(function (a, b) { return yms[b] - yms[a]; })[0];
+    rows = rows.filter(function (r) { return r.ym === ym; });
+    return api('saveCommissionStatement', G.bk || null, ym, rows, true).then(function (d) {
+      _stmtPending = { ym: ym, rows: rows };
+      var sum = function (k) { return rows.reduce(function (s, r) { return s + r[k]; }, 0); };
+      box.innerHTML = '<div class="pv-sum"><b>' + esc(f.name) + '</b><br><b>' + esc(ym) + '</b> · ' + rows.length + '명 · 최종지급액 합계 <b>' + fmt(sum('final')) + '</b>원 · 총판매 <b>' + (Math.round(sum('count') * 10) / 10) + '</b>건' +
+        (Object.keys(yms).length > 1 ? '<br><span class="c-warn">파일에 여러 달이 섞여 있어 가장 많은 ' + esc(ym) + '만 저장합니다</span>' : '') +
+        (d.existing ? '<br><span class="c-warn">시트에 이미 있는 ' + esc(ym) + ' ' + d.existing + '줄은 새 내용으로 바뀝니다</span>' : '') + '</div>' +
+        '<table class="pv-table"><tr><th>플래너</th><th>최종지급액</th><th>총판매</th><th>처리율</th></tr>' +
+        rows.map(function (r) { return '<tr><td>' + esc(r.name) + '</td><td>' + fmt(r.final) + '</td><td>' + r.count + '</td><td>' + (r.rate === null ? '—' : r.rate + '%') + '</td></tr>'; }).join('') + '</table>' +
+        '<button class="btn-main" id="stmtGo" onclick="commitStmt()">' + esc(ym) + ' 수수료 명세표 저장</button>';
+    });
+  }).catch(function (e) { box.innerHTML = '<div class="error-msg">' + esc(e.message) + '</div>'; });
+}
+function commitStmt() {
+  var P = _stmtPending; if (!P) return;
+  var b = $('stmtGo'); b.disabled = true; b.textContent = '저장 중...';
+  api('saveCommissionStatement', G.bk || null, P.ym, P.rows, false).then(function (r) {
+    _stmtPending = null;
+    $('pvStmt').innerHTML = '<div class="pv-ok">✅ ' + esc(r.ym) + ' 수수료 명세표 ' + r.saved + '명 저장 완료' + (r.replaced ? ' (기존 ' + r.replaced + '줄 교체)' : '') + '</div>';
+    showToast('수수료 명세표 저장 완료');
   }).catch(function (e) { b.disabled = false; b.textContent = '다시 저장'; showToast(e.message); });
 }
 function ymWarn(ym) {
