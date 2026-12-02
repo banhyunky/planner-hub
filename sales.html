@@ -213,6 +213,27 @@ input,select,button,textarea{font-family:inherit}
       <label class="file-btn">파일 선택 또는 끌어다 놓기 (.pdf)<input type="file" accept=".pdf" onchange="onStmtFile(this)"></label>
       <div class="pv" id="pvStmt"></div>
     </div>
+    <div id="promoUp" style="display:none">
+      <div style="font-size:.8rem;font-weight:800;color:#8B95A1;margin:18px 4px 8px">프로모션 · 전 지사 공통 (슈퍼관리자)</div>
+      <div class="up-card">
+        <div class="up-head"><div class="up-ico" style="background:#EEF2FF">🏷️</div>
+          <div><div class="up-title">렌탈료 할인 프로모션 엑셀</div><div class="up-desc">ERP 프로모션 수수료표 엑셀을 그대로 올려요. 수수료 검색·렌탈수수료 계산에 쓰는 BQ 자료가 이 파일로 통째로 바뀌고, 기간은 위에서 고른 달 1일~말일로 들어가요.</div></div></div>
+        <label class="file-btn">파일 선택 또는 끌어다 놓기 (.xls, .xlsx)<input type="file" accept=".xls,.xlsx" onchange="onRentalPromoFile(this)"></label>
+        <div class="pv" id="pvRentalPromo"></div>
+      </div>
+      <div class="up-card">
+        <div class="up-head"><div class="up-ico" style="background:#FFF7E6">💳</div>
+          <div><div class="up-title">제휴카드 프로모션 엑셀</div><div class="up-desc">게시판 공지용 제휴카드 프로모션 엑셀 — 이달의 프로모션 '제휴카드' 화면에 들어가요. 같은 달을 다시 올리면 그달 것만 바뀝니다.</div></div></div>
+        <label class="file-btn">파일 선택 또는 끌어다 놓기 (.xls, .xlsx)<input type="file" accept=".xls,.xlsx" onchange="onCardPromoFile(this)"></label>
+        <div class="pv" id="pvCardPromo"></div>
+      </div>
+      <div class="up-card">
+        <div class="up-head"><div class="up-ico" style="background:#ECFDF5">📑</div>
+          <div><div class="up-title">정책회의 PPT (당월 프로모션)</div><div class="up-desc">PS 정책회의 PPT — '프로모션 공지' 다음 장부터 표를 읽어 이달의 프로모션 '할인' 화면에 넣어요. 사진(사은품 등)은 옮겨지지 않아요.</div></div></div>
+        <label class="file-btn">파일 선택 또는 끌어다 놓기 (.pptx)<input type="file" accept=".pptx" onchange="onPolicyPptFile(this)"></label>
+        <div class="pv" id="pvMonthPromo"></div>
+      </div>
+    </div>
     <div class="card">
       <button class="manual-toggle" onclick="toggleManual()" id="manualBtn">직접 입력·수정 열기 ▾</button>
       <div id="manualRoot" style="display:none"></div>
@@ -323,6 +344,7 @@ function setupRole() {
     document.querySelector('[data-tab="input"]').style.display = isMgr ? '' : 'none';
     document.querySelector('[data-tab="planner"]').style.display = w.role === 'admin' ? '' : 'none';
   }
+  if (w.isSuperAdmin) $('promoUp').style.display = '';
   if (w.isSuperAdmin && w.branches && w.branches.length > 1) {
     $('bkSel').innerHTML = w.branches.map(function (b) { return '<option value="' + b.branchKey + '">' + esc(b.branchName) + '</option>'; }).join('');
     $('bkSel').value = G.bk; $('bkSel').style.display = '';
@@ -650,6 +672,457 @@ function commitProspect() {
     _prospectTable = null;
     $('pvProspect').innerHTML = '<div class="pv-ok">✅ ' + esc(s.visitMonth) + ' 가망고객 ' + s.total + '건 반영 완료</div>';
     showToast('가망고객 반영 완료');
+  }).catch(function (e) { b.disabled = false; b.textContent = '다시 올리기'; showToast(e.message); });
+}
+
+// ── 프로모션 파일 읽기 (2026-12-02) — 화면에서 파일을 읽어 표 행으로 바꿈. 서버는 받은 행을 그대로 저장만 함 ──
+function promoClean(v) {
+  return String(v == null ? '' : v).replace(/　/g, ' ').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+}
+function promoDigits(v) {
+  var s = String(v == null ? '' : v).replace(/[^0-9.-]/g, '');
+  return s === '' || s === '-' ? '' : String(Math.round(Number(s)) || 0);
+}
+function promoYmFromText(t) {
+  var m = String(t || '').match(/(20\d{2})\s*년\s*(\d{1,2})\s*월/);
+  return m ? m[1] + ('0' + m[2]).slice(-2) : '';
+}
+
+// 1) 렌탈료 할인 프로모션 엑셀 (ERP 프로모션 수수료표) → BQ rental_fee_promo 행
+function parseRentalPromoAoa(aoa, ym) {
+  var h = -1, head = [];
+  for (var i = 0; i < Math.min(aoa.length, 15); i++) {
+    var r = aoa[i].map(promoClean);
+    if (r.indexOf('프로모션명') >= 0 && r.indexOf('규정') >= 0) { h = i; head = r; break; }
+  }
+  if (h < 0) return { error: '프로모션명·규정 열을 찾을 수 없습니다. ERP에서 받은 렌탈료 프로모션 엑셀이 맞는지 확인해 주세요.' };
+  var col = function () { for (var k = 0; k < arguments.length; k++) { var x = head.indexOf(arguments[k]); if (x >= 0) return x; } return -1; };
+  var c = { seq: col('순번'), name: col('프로모션명'), group: col('제품군'), code: col('상품코드', '제품코드'), prod: col('제품', '제품명', '상품명'),
+    rule: col('규정'), rent: col('프로모션 렌탈료', '프로모션렌탈료'), fee: col('프로모션 수수료', '프로모션수수료'), note: col('비고') };
+  if (c.prod < 0 || c.rent < 0 || c.fee < 0) return { error: '제품·프로모션 렌탈료·프로모션 수수료 열을 찾을 수 없습니다.' };
+  var y = ym.slice(0, 4), m = ym.slice(4, 6);
+  var last = new Date(Number(y), Number(m), 0).getDate();
+  var start = y + '-' + m + '-01', end = y + '-' + m + '-' + ('0' + last).slice(-2);
+  var rows = [], n = 0;
+  for (var j = h + 1; j < aoa.length; j++) {
+    var r2 = aoa[j];
+    var v = function (k) { return k < 0 ? '' : promoClean(r2[k]); };
+    if (v(c.name) === '프로모션명') continue;          // 쪽마다 반복된 머리줄
+    if (!v(c.prod) || !v(c.rule)) continue;
+    n++;
+    rows.push({ id: v(c.seq) || String(n), promo_name: v(c.name), product_group: v(c.group), product_code: v(c.code),
+      product_name: v(c.prod), plan_type: v(c.rule), promo_rental_fee: promoDigits(r2[c.rent]), promo_planner_fee: promoDigits(r2[c.fee]),
+      start_date: start, end_date: end, note: v(c.note) });
+  }
+  if (!rows.length) return { error: '읽을 프로모션 행이 없습니다.' };
+  return { ym: ym, rows: rows };
+}
+
+// 2) 제휴카드 프로모션 엑셀 (게시판 공지용) → '카드프로모션' 탭 행
+var CARD_PROMO_HEADERS = '카드명,전화번호,연회비(국내/해외),기본할인(월),전월실적구간,추가할인(프로모션),할인합계';
+var CARD_PROMO_WIDTHS = '150,100,120,80,100,100,120';
+var CARD_KEYS = [['플러스 할부 하나', 'hana_installment_rental'], ['플러스 하나', 'hana_plus'], ['하나', 'hana'], ['롯데', 'lotte'], ['우리', 'woori'],
+  ['삼성', 'samsung'], ['국민', 'kb'], ['KB', 'kb'], ['신한', 'shinhan'], ['현대', 'hyundai'], ['BC', 'bc'], ['NH', 'nh'], ['농협', 'nh']];
+function cardMoney(v) {
+  var s = promoClean(v);
+  if (s === '' || s === '-') return s;
+  var d = s.replace(/[^0-9]/g, '');
+  return d ? Number(d).toLocaleString('en-US') + '원' : s;
+}
+function cardNum(v) { var d = promoClean(v).replace(/[^0-9]/g, ''); return d ? Number(d) : null; }
+function cardBlocks(sheet) {   // 한 시트 → 카드 블록 목록. 카드 하나 = 병합된 여러 줄(구간별 줄), 값이 병합 시작 칸이 아닌 줄에 있어도 모아서 읽음
+  var aoa = sheet.aoa, merges = sheet.merges || [], ym = '', common = '', period = '', blocks = [];
+  for (var i = 0; i < Math.min(aoa.length, 5) && !ym; i++) ym = promoYmFromText(aoa[i].join(' '));
+  var section = '신탁(렌탈계약)', hdr = null;
+  var blockStart = function (r) {   // 이 줄이 속한 세로 병합의 시작 줄 (카드명~연회비 열 기준)
+    for (var k = 0; k < merges.length; k++) {
+      var mg = merges[k];
+      if (mg.e.r > mg.s.r && r >= mg.s.r && r <= mg.e.r && mg.s.c <= hdr.fee && mg.e.c >= Math.max(0, hdr.name - 1)) return mg.s.r;
+    }
+    return -1;
+  };
+  var cur = null, curStart = -2;
+  for (var r = 0; r < aoa.length; r++) {
+    var row = aoa[r].map(promoClean), line = row.join(' ');
+    var cm = line.match(/공통\s*:\s*(.+)/); if (cm && !common) common = cm[1].trim();
+    var ci = row.indexOf('카드명');
+    if (ci >= 0) {
+      var at = function (re) { for (var k = 0; k < row.length; k++) if (re.test(row[k])) return k; return -1; };
+      var pm = line.match(/기간\s*:\s*([0-9.]+\s*~\s*[0-9.]+)/); if (pm) period = pm[1].replace(/\s/g, '');
+      var sub = (aoa[r + 1] || []).map(promoClean);
+      var at2 = function (re) { for (var k = 0; k < sub.length; k++) if (re.test(sub[k])) return k; return -1; };
+      hdr = { name: ci, phone: at(/ARS|전화/), fee: at(/연회비/), tier: at(/전월실적/), base: at(/기본할인/),
+        extra: at2(/추가할인/), total: at2(/할인합계/), term: at2(/혜택기간/), memo: at(/프로모션 내용/) };
+      cur = null; curStart = -2; r++; continue;
+    }
+    if (/장기할부/.test(line) && (!hdr || !row[hdr.tier])) { section = '장기할부'; hdr = null; cur = null; continue; }
+    if (!hdr) continue;
+    if (!row.some(function (x) { return x !== ''; })) { cur = null; continue; }
+    var st = blockStart(r);
+    if (st < 0) st = row[hdr.name] ? r : curStart;
+    if (st !== curStart || !cur) { cur = { section: section, name: '', phone: '', fee: '', term: '', memo: '', tiers: [] }; blocks.push(cur); curStart = st; }
+    var raw = aoa[r];
+    if (!cur.name && row[hdr.name]) cur.name = row[hdr.name];
+    if (!cur.phone && hdr.phone >= 0 && row[hdr.phone]) cur.phone = row[hdr.phone].replace(/^[☎\s]+/, '');
+    if (!cur.fee && hdr.fee >= 0 && raw[hdr.fee]) cur.fee = String(raw[hdr.fee]).split(/\n/).map(function (x) { return x.replace(/\s/g, ''); }).filter(Boolean).join('/');
+    if (!cur.term && hdr.term >= 0 && row[hdr.term]) cur.term = row[hdr.term];
+    if (!cur.memo && hdr.memo >= 0 && raw[hdr.memo]) cur.memo = String(raw[hdr.memo]);
+    var tier = row[hdr.tier];
+    if (tier && tier !== '-') {
+      var base = cardNum(row[hdr.base]), extra = cardNum(row[hdr.extra]);
+      var total = cardMoney(row[hdr.total]);
+      if ((total === '' || total === '-') && base != null) total = cardMoney(base + (extra || 0));
+      cur.tiers.push([cardMoney(row[hdr.base]), tier, cardMoney(row[hdr.extra]) || '-', total]);
+    }
+  }
+  return { ym: ym, common: common, period: period, blocks: blocks.filter(function (b) { return b.name && b.tiers.length; }) };
+}
+function parseCardPromoBook(sheets) {   // sheets: [{ name, aoa, merges }] — 값은 첫 시트(게시판 공지용), '프로모션 내용'은 있는 시트에서 찾아 붙임
+  var parsed = sheets.map(cardBlocks).filter(function (p) { return p.blocks.length; });
+  if (!parsed.length) return { error: '카드명 열을 찾을 수 없습니다. 제휴카드 프로모션 엑셀이 맞는지 확인해 주세요.' };
+  var main = parsed[0], memoOf = {};
+  parsed.forEach(function (p) { p.blocks.forEach(function (b) { var k = b.section + '|' + b.name; if (b.memo && !memoOf[k]) memoOf[k] = b.memo; }); });
+  var ym = main.ym || (parsed[1] && parsed[1].ym) || '', rows = [], used = {};
+  main.blocks.forEach(function (b) {
+    var key = 'card';
+    for (var k2 = 0; k2 < CARD_KEYS.length; k2++) if (b.name.indexOf(CARD_KEYS[k2][0]) >= 0) { key = CARD_KEYS[k2][1]; break; }
+    if (b.section === '장기할부') key = key.replace(/_rental$/, '') + '_long';
+    while (used[key]) key += '_2';
+    used[key] = 1;
+    var memo = memoOf[b.section + '|' + b.name] || '';
+    var noExtra = /미진행/.test(memo) || b.tiers.every(function (x) { return x[2] === '-' || x[2] === ''; });
+    var note;
+    if (noExtra) note = '제휴카드 프로모션 미진행 (기본 할인 혜택만 적용)';
+    else if (b.section === '장기할부') note = (promoClean(memo.split(/\n/)[0]).replace(/[,，]\s*$/, '') || '대상카드로 장기할부 매입 시') + ' 추가할인' + (main.period ? ' / 프로모션 기간 ' + main.period : '');
+    else note = (main.common || '') + (main.period ? ' / 프로모션 기간 ' + main.period : '');
+    if (b.term) note += ' / ' + b.term;
+    note = note.replace(/^\s*\/\s*/, '');
+    b.tiers.forEach(function (t, idx) {
+      rows.push([ym, key, b.name, b.section, b.name, b.phone, b.fee].concat(t).concat(idx === 0 ? [note, '★', CARD_PROMO_HEADERS, CARD_PROMO_WIDTHS] : ['', '', '', '']));
+    });
+  });
+  return { ym: ym, rows: rows, cards: main.blocks.length };
+}
+
+// 3) 정책회의 PPT → '당월프로모션' 탭 행. 앞쪽 공지(유관부서)는 건너뛰고 '프로모션 공지' 목차 다음 장부터 읽음
+var PROMO_CATS = [   // [찾을 말(모두 포함), cat_key, 아이콘] — 위에서부터 먼저 맞는 것
+  [['재렌탈', '반값'], 'rerental_half', '💸'], [['매출 활성화'], 'sales_boost', '📈'], [['The M'], 'the_m', '🚰'], [['에스프레카페'], 'esprecafe', '☕'],
+  [['서밋'], 'summit_tower', '🌬️'], [['아이스트리 플리'], 'cds_icetree_flee', '🧊'], [['뉴 아이스트리'], 'cds_new_icetree', '🧊'],
+  [['러블리트리'], 'cds_new_lovelytree', '💧'], [['어린이집'], 'daycare_purifier', '🧸'], [['청호동시쎄일', '청정기'], 'cds_purifier', '🍃'],
+  [['전략제품', '비정수기'], 'strategy_non_water', '🛏️'], [['전략제품', '정수기'], 'strategy_water', '💧'], [['H규정'], 'h_rule', '🏷️'],
+  [['비데'], 'bidet', '🚽'], [['재렌탈'], 'rerental', '🔁'], [['매트리스', '특별판매'], 'mattress_special', '🛏️'],
+  [['매트리스'], 'mattress_gift', '🎁'], [['특별판매'], 'special_sale', '💼'], [['일시불'], 'lump_sum', '💳']];
+var PROMO_META_RE = /(프로모션\s*기간|기간\s*:|대상\s*:|프로모션\s*내용|프로모션\s*:|내\s*용\s*:)/;
+
+function pptxXmlText(el) {   // a:p 단위로 줄바꿈
+  var ps = el.getElementsByTagName('a:p'), lines = [];
+  for (var i = 0; i < ps.length; i++) {
+    var t = '', kids = ps[i].getElementsByTagName('*');
+    for (var j = 0; j < kids.length; j++) {
+      if (kids[j].nodeName === 'a:t') t += kids[j].textContent;
+      else if (kids[j].nodeName === 'a:br') t += '\n';
+    }
+    lines.push(t);
+  }
+  return lines.join('\n');
+}
+function pptxOff(el) {
+  var o = el.getElementsByTagName('a:off')[0], e = el.getElementsByTagName('a:ext')[0];
+  return { y: o ? Number(o.getAttribute('y')) : 0, x: o ? Number(o.getAttribute('x')) : 0, h: e ? Number(e.getAttribute('cy')) : 0 };
+}
+function pptxTable(tbl) {   // 병합 칸 풀기: 세로 병합은 위 값 반복, 가로 병합은 빈칸. 머리줄 병합 정보도 같이 돌려줌
+  var trs = tbl.getElementsByTagName('a:tr'), grid = [], meta = [];
+  for (var r = 0; r < trs.length; r++) {
+    var tcs = [], kids = trs[r].childNodes;
+    for (var k = 0; k < kids.length; k++) if (kids[k].nodeName === 'a:tc') tcs.push(kids[k]);
+    grid.push([]); meta.push([]);
+    for (var c = 0; c < tcs.length; c++) {
+      var tc = tcs[c], txt = promoClean(pptxXmlText(tc));
+      var vm = tc.getAttribute('vMerge') === '1', hm = tc.getAttribute('hMerge') === '1';
+      if (vm && r > 0) txt = grid[r - 1][c] != null ? grid[r - 1][c] : '';
+      else if (hm) txt = '';
+      grid[r].push(txt);
+      meta[r].push({ v: vm, h: hm, rs: Number(tc.getAttribute('rowSpan') || 1), gs: Number(tc.getAttribute('gridSpan') || 1) });
+    }
+  }
+  return { grid: grid, meta: meta };
+}
+function promoTableRows(t) {   // → { headers, groups, rows }
+  var g = t.grid, m = t.meta;
+  if (!g.length) return null;
+  var two = g.length > 2 && m[0].some(function (x) { return x.rs > 1 || x.gs > 1; });
+  var width = g[0].length, heads = [], groups = [];
+  var groupOf = function (c) { for (var k = c; k >= 0; k--) { if (!m[0][k].h) return (m[0][k].gs > 1 && k + m[0][k].gs > c) ? g[0][k] : ''; } return ''; };
+  for (var c = 0; c < width; c++) {
+    var top = g[0][c] || (m[0][c].h ? '' : g[0][c]);
+    var h = two && !m[1][c].v ? (g[1][c] || top) : top;
+    if (!h) h = groupOf(c);
+    heads.push(h); groups.push(two ? groupOf(c) : '');
+  }
+  var seen = {};
+  heads.forEach(function (h, i) { seen[h] = (seen[h] || 0) + 1; });
+  heads = heads.map(function (h, i) { return seen[h] > 1 && groups[i] ? groups[i] + ' ' + h : h; });
+  var rows = [];
+  for (var ri = two ? 2 : 1; ri < g.length; ri++) {
+    // 빈 줄, 그리고 위 칸 병합값만 이어진 줄(새 내용 없음)은 뺌
+    var own = g[ri].filter(function (x, ci) { return x !== '' && !m[ri][ci].v; });
+    if (own.length) rows.push(g[ri]);
+  }
+  return { headers: heads, groups: groups, rows: rows };
+}
+function promoFit(tb) {   // 7칸 넘는 표 줄이기: 모두 같은 값인 열 → 메모로, 코드 열 → 제품명에 붙임, 그래도 넘치면 뒤 열을 합침
+  var heads = tb.headers.slice(), rows = tb.rows.map(function (r) { return r.slice(); }), extra = [];
+  var drop = function (i) { heads.splice(i, 1); rows.forEach(function (r) { r.splice(i, 1); }); };
+  for (var i = heads.length - 1; i >= 0; i--) if (rows.every(function (r) { return !r[i] || r[i] === '-'; }) && rows.length) drop(i);
+  if (heads.length > 7 && rows.length > 1) {
+    for (var j = heads.length - 1; j >= 0 && heads.length > 7; j--) {
+      var v0 = rows[0][j];
+      if (v0 && rows.every(function (r) { return r[j] === v0; })) { extra.push(heads[j] + ' ' + v0); drop(j); }
+    }
+  }
+  if (heads.length > 7) {
+    var ci = -1, ni = -1;
+    heads.forEach(function (h, k) { if (ci < 0 && /코드/.test(h)) ci = k; if (ni < 0 && /(제품|상품)명/.test(h)) ni = k; });
+    if (ci >= 0 && ni >= 0) { rows.forEach(function (r) { if (r[ci]) r[ni] = r[ni] + ' [' + r[ci] + ']'; }); drop(ci); }
+  }
+  while (heads.length > 7) {
+    var a = heads.length - 2;
+    heads[a] = heads[a] + ' / ' + heads[a + 1];
+    rows.forEach(function (r) { r[a] = [r[a], r[a + 1]].filter(Boolean).join(' / '); });
+    drop(a + 1);
+  }
+  return { headers: heads, rows: rows, extra: extra };
+}
+function promoWidths(heads, rows) {
+  return heads.map(function (h, i) {
+    var n = h.length;
+    rows.forEach(function (r) { n = Math.max(n, (r[i] || '').length); });
+    return Math.max(60, Math.min(300, n * 12 + 20));
+  }).join(',');
+}
+// slides: [{ no, shapes: [{ kind:'text'|'table', y, x, h, text | table }] }]
+function parsePolicyPptSlides(slides, ym) {
+  var startNo = 0;
+  slides.forEach(function (s) { if (s.shapes.some(function (x) { return x.kind === 'text' && /프로모션\s*공지/.test(x.text); })) startNo = s.no; });
+  if (!ym) slides.forEach(function (s) { if (!ym) s.shapes.forEach(function (x) { if (!ym && x.kind === 'text') ym = promoYmFromText(x.text); }); });
+  var rows = [], cats = [], usedKey = {};
+  slides.forEach(function (s) {
+    if (s.no <= startNo) return;
+    var shapes = s.shapes.slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    var titleSh = shapes.filter(function (x) { return x.kind === 'text' && /^\s*□/.test(x.text); })[0];
+    var tables = shapes.filter(function (x) { return x.kind === 'table'; });
+    if (!titleSh || !tables.length) return;
+    var title = promoClean(titleSh.text.replace(/^\s*□\s*\.?/, '').replace(/[‘’“”'"]/g, ' '));
+    var catKey = 'promo' + s.no, icon = '🏷️';
+    for (var k = 0; k < PROMO_CATS.length; k++) {
+      if (PROMO_CATS[k][0].every(function (w) { return title.indexOf(w) >= 0; })) { catKey = PROMO_CATS[k][1]; icon = PROMO_CATS[k][2]; break; }
+    }
+    // 메모: 기간·대상·내용·※ 줄. 표 바로 위 '가./1./3)' 줄은 구역 이름으로 씀
+    var labelUsed = {}, labels = tables.map(function (tb) {
+      var best = '';
+      shapes.forEach(function (x, xi) {
+        if (x.kind !== 'text' || x === titleSh || x.y >= tb.y) return;
+        if (tb.y - (x.y + x.h) > 2500000) return;
+        var near = shapes.filter(function (z) { return z.y > x.y && z.y < tb.y && z !== x; }).length === 0;
+        if (!near) return;
+        String(x.text).split('\n').forEach(function (ln) {
+          var l = promoClean(ln);
+          if (/^([가-하]\.|\d+[.)])\s*\S/.test(l) && !PROMO_META_RE.test(l)) best = l;
+        });
+      });
+      if (best) labelUsed[best] = 1;
+      return best;
+    });
+    var info = { 대상: '', 기간: '' }, notes = [];
+    shapes.forEach(function (x) {
+      if (x.kind !== 'text' || x === titleSh) return;
+      String(x.text).replace(/(\d[.)]\s*프로모션)/g, '\n$1').split('\n').forEach(function (ln) {
+        var l = promoClean(ln);
+        if (!l || labelUsed[l]) return;
+        var mm;
+        if ((mm = l.match(/프로모션\s*기간\s*:\s*(.+)/))) { info.기간 = mm[1]; return; }
+        if ((mm = l.match(/대상\s*:\s*(.+)/))) { info.대상 = mm[1]; return; }
+        if ((mm = l.match(/(?:내\s*용|프로모션\s*내용|프로모션)\s*:\s*(.*)/))) { if (mm[1]) notes.push(mm[1]); return; }
+        if (/^\d[.)]\s*프로모션\s*(내용)?\s*$/.test(l) || /^[가-하]\.\s*고객 대상$/.test(l)) return;
+        l = l.replace(/^※\s*/, '').replace(/^[＊*]\s*/, '').replace(/^→\s*/, '')
+          .replace(/[‘’'“”"]\s*([^‘’'“”"]+?)\s*[‘’'“”"]/g, "'$1'");
+        if (/^:/.test(l) && notes.length) { notes[notes.length - 1] += ' ' + l; return; }
+        notes.push(l);
+      });
+    });
+    var head = [info.대상 && '대상: ' + info.대상, info.기간 && '기간: ' + info.기간].filter(Boolean);
+    var catBase = { key: catKey, name: title, icon: icon };
+    var catOf = {};   // 머리줄이 같은 표는 한 카테고리, 다르면 카테고리를 나눔 (화면은 카테고리마다 머리줄 하나)
+    tables.forEach(function (tb, ti) {
+      var parsed = promoTableRows(tb.table);
+      if (!parsed || !parsed.rows.length) return;
+      var fit = promoFit(parsed);
+      if (!fit.headers.length) return;
+      var sig = fit.headers.join(',');
+      var grp = parsed.groups.filter(function (x) { return x && fit.headers.indexOf(x) < 0; })[0] || '';
+      var baseSection = labels[ti] || grp || '대상 제품';
+      var section = baseSection + (fit.extra.length ? ' (' + fit.extra.join(', ') + ')' : '');
+      var cat = catOf[sig];
+      if (!cat) {
+        var key = catBase.key, n = 2;
+        while (usedKey[key]) key = catBase.key + '_' + (n++);
+        usedKey[key] = 1;
+        var nm = Object.keys(catOf).length ? catBase.name + ' – ' + baseSection.replace(/^([가-하]\.|\d+[.)])\s*/, '') : catBase.name;
+        cat = catOf[sig] = { key: key, name: nm, icon: catBase.icon, headers: fit.headers, widths: promoWidths(fit.headers, fit.rows), first: true };
+        cats.push({ key: key, name: nm, sections: [] });
+      }
+      var catEntry = cats.filter(function (c) { return c.key === cat.key; })[0];
+      var secName = section, sn = 2;
+      while (catEntry.sections.indexOf(secName) >= 0) secName = section + ' (' + (sn++) + ')';
+      catEntry.sections.push(secName);
+      fit.rows.forEach(function (r) {
+        var cols = r.slice(0, 7); while (cols.length < 7) cols.push('');
+        var note = '';
+        if (cat.first) { note = head.concat(notes).join(' · '); cat.first = false; }
+        rows.push([ym, cat.key, cat.name, secName].concat(cols).concat([note, cat.icon, cat.headers.join(','), cat.widths]));
+      });
+    });
+  });
+  if (!rows.length) return { error: '프로모션 표를 찾지 못했습니다. 정책회의 PPT가 맞는지 확인해 주세요.' };
+  return { ym: ym, rows: rows, cats: cats };
+}
+
+// PPT 파일 → slides (JSZip·DOMParser 사용, 슬라이드 순서는 presentation.xml 기준)
+function readPptxSlides(buf) {
+  return JSZip.loadAsync(buf).then(function (zip) {
+    var P = function (path) { var f = zip.file(path); return f ? f.async('string') : Promise.resolve(''); };
+    return Promise.all([P('ppt/presentation.xml'), P('ppt/_rels/presentation.xml.rels')]).then(function (x) {
+      var dp = new DOMParser(), pres = dp.parseFromString(x[0], 'application/xml'), rels = dp.parseFromString(x[1], 'application/xml');
+      var map = {}, rl = rels.getElementsByTagName('Relationship');
+      for (var i = 0; i < rl.length; i++) map[rl[i].getAttribute('Id')] = rl[i].getAttribute('Target');
+      var ids = pres.getElementsByTagName('p:sldId'), paths = [];
+      for (var j = 0; j < ids.length; j++) paths.push('ppt/' + String(map[ids[j].getAttribute('r:id')] || '').replace(/^\/?ppt\//, ''));
+      return Promise.all(paths.map(P)).then(function (xmls) {
+        return xmls.map(function (xml, k) {
+          var doc = dp.parseFromString(xml, 'application/xml'), shapes = [];
+          var sps = doc.getElementsByTagName('p:sp');
+          for (var a = 0; a < sps.length; a++) {
+            var tb = sps[a].getElementsByTagName('p:txBody')[0];
+            if (!tb) continue;
+            var t = pptxXmlText(tb);
+            if (!promoClean(t)) continue;
+            var o = pptxOff(sps[a]);
+            shapes.push({ kind: 'text', y: o.y, x: o.x, h: o.h, text: t });
+          }
+          var gfs = doc.getElementsByTagName('p:graphicFrame');
+          for (var b = 0; b < gfs.length; b++) {
+            var tbl = gfs[b].getElementsByTagName('a:tbl')[0];
+            if (!tbl) continue;
+            var o2 = pptxOff(gfs[b]);
+            shapes.push({ kind: 'table', y: o2.y, x: o2.x, h: o2.h, table: pptxTable(tbl) });
+          }
+          return { no: k + 1, shapes: shapes };
+        });
+      });
+    });
+  });
+}
+
+// ── 프로모션 올리기 (2026-12-02, 슈퍼관리자 전용 — 전 지사 공통 자료) ──
+function selYm() {
+  if (G.ym && G.ym !== 'all') return String(G.ym).replace(/[^0-9]/g, '').slice(0, 6);
+  var d = new Date(); return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2);
+}
+function ymLabel(ym) { return ym ? ym.slice(0, 4) + '년 ' + Number(ym.slice(4, 6)) + '월' : ''; }
+function readWorkbook(file) {
+  return loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'XLSX').then(function (XLSX) {
+    return file.arrayBuffer().then(function (buf) {
+      var wb = XLSX.read(buf, { type: 'array' });
+      return wb.SheetNames.map(function (n) {
+        var ws = wb.Sheets[n];
+        if (!ws['!ref']) return { name: n, aoa: [], merges: [] };
+        var o = XLSX.utils.decode_range(ws['!ref']).s;
+        return { name: n, aoa: XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true }),
+          merges: (ws['!merges'] || []).map(function (m) { return { s: { r: m.s.r - o.r, c: m.s.c - o.c }, e: { r: m.e.r - o.r, c: m.e.c - o.c } }; }) };
+      });
+    });
+  });
+}
+var _promoPending = {};
+function promoBusy(id, msg) { $(id).innerHTML = '<div class="state-box">⏳ ' + esc(msg || '읽는 중...') + '</div>'; }
+function promoFail(id, e) { $(id).innerHTML = '<div class="error-msg">' + esc(e.message || e) + '</div>'; }
+
+// 1) 렌탈료 할인 프로모션 엑셀 → BQ rental_fee_promo 전체 교체
+function onRentalPromoFile(inp) {
+  var f = inp.files[0]; inp.value = ''; if (!f) return;
+  var id = 'pvRentalPromo', ym = selYm(); promoBusy(id); _promoPending.rental = null;
+  readWorkbook(f).then(function (sheets) {
+    var p = null;
+    sheets.some(function (s) { var r = parseRentalPromoAoa(s.aoa, ym); if (!r.error) { p = r; return true; } p = p || r; return false; });
+    if (p.error) throw new Error(p.error);
+    _promoPending.rental = p;
+    return api('uploadRentalPromo', p, true);
+  }).then(function (s) {
+    var names = Object.keys(s.byPromo);
+    var html = '<div class="pv-sum"><b>' + esc(f.name) + '</b><br>' + s.total + '행 · 적용 기간 <b>' + esc(s.start) + ' ~ ' + esc(s.end) + '</b> (위에서 고른 달)' +
+      (s.current ? '<br>지금 BQ: ' + s.current.n + '행' + (s.current.start ? ' (' + esc(String(s.current.start).slice(0, 7)) + ')' : '') + ' → 전부 이 파일로 바뀝니다' : '') + '</div>';
+    html += '<table class="pv-table"><tr><th>프로모션</th><th>행</th></tr>' + names.map(function (n) { return '<tr><td>' + esc(n) + '</td><td>' + s.byPromo[n] + '</td></tr>'; }).join('') + '</table>';
+    html += '<button class="btn-main" id="rentalPromoGo" onclick="commitRentalPromo()">렌탈료 프로모션 바꾸기 (BQ)</button>';
+    $(id).innerHTML = html;
+  }).catch(function (e) { promoFail(id, e); });
+}
+function commitRentalPromo() {
+  var p = _promoPending.rental; if (!p) return;
+  var b = $('rentalPromoGo'); b.disabled = true; b.textContent = '올리는 중... (10~30초)';
+  api('uploadRentalPromo', p, false).then(function (s) {
+    _promoPending.rental = null;
+    $('pvRentalPromo').innerHTML = '<div class="pv-ok">✅ 렌탈료 프로모션 ' + s.total + '행 반영 완료 (' + esc(s.start) + ' ~ ' + esc(s.end) + ')</div>';
+    showToast('렌탈료 프로모션 반영 완료');
+  }).catch(function (e) { b.disabled = false; b.textContent = '다시 올리기'; showToast(e.message); });
+}
+
+// 2)·3) 카드 엑셀 / 정책회의 PPT → 수수료표 '카드프로모션'·'당월프로모션' 탭 (그달 행만 교체)
+function promoSheetPreview(kind, id, fname, p) {
+  return api('uploadPromoSheet', kind, p.ym, p.rows, true).then(function (s) {
+    var groups = {}, order = [];
+    p.rows.forEach(function (r) { if (!groups[r[1]]) { groups[r[1]] = { name: r[2], n: 0 }; order.push(r[1]); } groups[r[1]].n++; });
+    var warn = p.ym !== selYm() ? '<div class="pv-warn">파일은 ' + esc(ymLabel(p.ym)) + ' 자료예요 (위에서 고른 달: ' + esc(ymLabel(selYm())) + '). 파일 기준 달로 넣습니다.</div>' : '';
+    var html = '<div class="pv-sum"><b>' + esc(fname) + '</b><br><b>' + esc(ymLabel(s.ym)) + '</b> · ' + order.length + '개 · ' + s.total + '행' +
+      '</div>' + warn +
+      (s.replaced ? '<div class="pv-warn">⚠️ 탭에 이미 ' + esc(ymLabel(s.ym)) + ' 자료 ' + s.replaced + '행이 있어요. 올리면 그 행은 모두 지워지고 이 파일 내용으로 바뀝니다 (손으로 다듬은 내용도 포함).</div>' : '');
+    html += '<table class="pv-table"><tr><th>' + (kind === 'card' ? '카드' : '프로모션') + '</th><th>행</th></tr>' + order.map(function (k) { return '<tr><td>' + esc(groups[k].name) + '</td><td>' + groups[k].n + '</td></tr>'; }).join('') + '</table>';
+    html += '<button class="btn-main" id="' + kind + 'PromoGo" onclick="commitPromoSheet(\'' + kind + '\')">' + (kind === 'card' ? '제휴카드 프로모션' : '당월 프로모션') + '으로 올리기</button>';
+    $(id).innerHTML = html;
+  });
+}
+function onCardPromoFile(inp) {
+  var f = inp.files[0]; inp.value = ''; if (!f) return;
+  var id = 'pvCardPromo'; promoBusy(id); _promoPending.card = null;
+  readWorkbook(f).then(function (sheets) {
+    var p = parseCardPromoBook(sheets);
+    if (p.error) throw new Error(p.error);
+    if (!p.ym) p.ym = promoYmFromText(f.name) || selYm();
+    p.rows.forEach(function (r) { r[0] = p.ym; });
+    _promoPending.card = p;
+    return promoSheetPreview('card', id, f.name, p);
+  }).catch(function (e) { promoFail(id, e); });
+}
+function onPolicyPptFile(inp) {
+  var f = inp.files[0]; inp.value = ''; if (!f) return;
+  var id = 'pvMonthPromo'; promoBusy(id, 'PPT 읽는 중... (조금 걸려요)'); _promoPending.month = null;
+  loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'JSZip').then(function () {
+    return f.arrayBuffer();
+  }).then(readPptxSlides).then(function (slides) {
+    var p = parsePolicyPptSlides(slides, '');
+    if (p.error) throw new Error(p.error);
+    if (!p.ym) { p.ym = promoYmFromText(f.name) || selYm(); p.rows.forEach(function (r) { r[0] = p.ym; }); }
+    _promoPending.month = p;
+    return promoSheetPreview('month', id, f.name, p);
+  }).catch(function (e) { promoFail(id, e); });
+}
+function commitPromoSheet(kind) {
+  var p = _promoPending[kind]; if (!p) return;
+  var id = kind === 'card' ? 'pvCardPromo' : 'pvMonthPromo';
+  var b = $(kind + 'PromoGo'); b.disabled = true; b.textContent = '올리는 중...';
+  api('uploadPromoSheet', kind, p.ym, p.rows, false).then(function (s) {
+    _promoPending[kind] = null;
+    $(id).innerHTML = '<div class="pv-ok">✅ ' + esc(ymLabel(s.ym)) + ' ' + (kind === 'card' ? '제휴카드' : '당월') + ' 프로모션 ' + s.total + '행 반영 완료</div>';
+    showToast('프로모션 반영 완료');
   }).catch(function (e) { b.disabled = false; b.textContent = '다시 올리기'; showToast(e.message); });
 }
 
