@@ -190,6 +190,12 @@ input,select,button,textarea{font-family:inherit}
       <div class="pv" id="pvSales"></div>
     </div>
     <div class="up-card">
+      <div class="up-head"><div class="up-ico" style="background:#FFF1F2">👥</div>
+        <div><div class="up-title">가망고객 엑셀</div><div class="up-desc">회사 전산에서 받은 이번 달 가망고객(방문예정) 명단 엑셀을 그대로 올려요. 같은 달 명단은 새로 바뀌고, 지난달 명단은 그대로 남아요.</div></div></div>
+      <label class="file-btn">파일 선택 또는 끌어다 놓기 (.xls, .xlsx)<input type="file" accept=".xls,.xlsx,.csv" onchange="onProspectFile(this)"></label>
+      <div class="pv" id="pvProspect"></div>
+    </div>
+    <div class="up-card">
       <div class="up-head"><div class="up-ico" style="background:#ECFDF5">✅</div>
         <div><div class="up-title">처리율 PDF</div><div class="up-desc">플래너 처리율 현황 PDF — 플래너별 목표(총계정)·실적·처리율을 읽어요.</div></div></div>
       <label class="file-btn">파일 선택 또는 끌어다 놓기 (.pdf)<input type="file" accept=".pdf" onchange="onRateFile(this)"></label>
@@ -452,11 +458,13 @@ function loadScript(src, globalName) {
     document.head.appendChild(s);
   });
 }
-function readExcel(file) {
+function readExcel(file, opts) {
   return loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'XLSX').then(function (XLSX) {
     return file.arrayBuffer().then(function (buf) {
       var wb = XLSX.read(buf, { type: 'array' });
-      return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+      var o = { header: 1, raw: false, defval: '' };
+      if (opts && opts.dateNF) o.dateNF = opts.dateNF;
+      return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], o);
     });
   });
 }
@@ -595,6 +603,53 @@ function commitSales() {
     _salesTable = null;
     $('pvSales').innerHTML = '<div class="pv-ok">✅ ' + s.valid + '건 반영 완료 (전체 ' + s.total + '건)</div>';
     showToast('매출 반영 완료'); loadDash();
+  }).catch(function (e) { b.disabled = false; b.textContent = '다시 올리기'; showToast(e.message); });
+}
+
+// 가망고객 엑셀 (2026-12-02): 머리줄(계약번호 + 담당플래너 있는 줄)부터 잘라 서버로 미리보기 → 확인 후 BQ에 넣기
+// 열 찾기·변환은 서버(_prospectRowsFromTable) 한 곳에서만 함
+function pickProspectTable(aoa) {
+  for (var i = 0; i < Math.min(aoa.length, 10); i++) {
+    var r = aoa[i].map(function (c) { return String(c == null ? '' : c).trim(); });
+    var hasPlanner = r.some(function (c) { return c.indexOf('담당플래너') === 0 || c === '플래너명' || c === '담당자명' || c === '담당자'; });
+    if (r.indexOf('계약번호') >= 0 && hasPlanner) {
+      var out = [r];
+      for (var j = i + 1; j < aoa.length; j++) {
+        var row = aoa[j].map(function (c) { return c == null ? '' : String(c); });
+        if (row.join('').trim()) out.push(row);
+      }
+      return { table: out };
+    }
+  }
+  return { error: '계약번호·담당플래너 열을 찾을 수 없습니다. 회사 전산에서 받은 가망고객 엑셀이 맞는지 확인해 주세요.' };
+}
+var _prospectTable = null;
+function onProspectFile(inp) {
+  var f = inp.files[0]; inp.value = ''; if (!f) return;
+  var box = $('pvProspect'); box.innerHTML = '<div class="state-box">⏳ 읽는 중...</div>'; _prospectTable = null;
+  readExcel(f, { dateNF: 'yyyy-mm-dd' }).then(function (aoa) {
+    var t = pickProspectTable(aoa);
+    if (t.error) throw new Error(t.error);
+    _prospectTable = t.table;
+    return api('uploadProspectFile', G.bk || null, t.table, true);
+  }).then(function (s) {
+    var names = Object.keys(s.byPlanner).sort(function (a, b) { return s.byPlanner[b] - s.byPlanner[a]; });
+    var html = '<div class="pv-sum"><b>' + esc(f.name) + '</b><br><b>' + esc(s.visitMonth) + '</b> 명단 · 전체 <b>' + s.total + '</b>건' +
+      '<br>방문예정월: ' + Object.keys(s.byVisit).sort().map(function (m) { return esc(m) + ' ' + s.byVisit[m] + '건'; }).join(', ') + '</div>';
+    if (s.blankPlanner) html += '<div class="pv-warn">담당플래너가 빈 행 ' + s.blankPlanner + '건 — 이 건은 플래너 화면에 안 나와요.</div>';
+    if (s.missingOptional && s.missingOptional.length) html += '<div class="pv-warn">못 찾은 열(빈 값으로 들어감): ' + s.missingOptional.map(esc).join(', ') + '</div>';
+    html += '<table class="pv-table"><tr><th>플래너</th><th>건수</th></tr>' + names.map(function (n) { return '<tr><td>' + esc(n) + '</td><td>' + s.byPlanner[n] + '</td></tr>'; }).join('') + '</table>';
+    html += '<button class="btn-main" id="prospectGo" onclick="commitProspect()">' + esc(s.branchName) + ' 가망고객으로 올리기</button>';
+    box.innerHTML = html;
+  }).catch(function (e) { box.innerHTML = '<div class="error-msg">' + esc(e.message) + '</div>'; });
+}
+function commitProspect() {
+  if (!_prospectTable) return;
+  var b = $('prospectGo'); b.disabled = true; b.textContent = '올리는 중... (10~30초)';
+  api('uploadProspectFile', G.bk || null, _prospectTable, false).then(function (s) {
+    _prospectTable = null;
+    $('pvProspect').innerHTML = '<div class="pv-ok">✅ ' + esc(s.visitMonth) + ' 가망고객 ' + s.total + '건 반영 완료</div>';
+    showToast('가망고객 반영 완료');
   }).catch(function (e) { b.disabled = false; b.textContent = '다시 올리기'; showToast(e.message); });
 }
 
