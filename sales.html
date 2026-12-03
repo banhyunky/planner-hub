@@ -366,6 +366,16 @@ function avgRate(list) {
   var r = list.filter(function (p) { return p.process_rate != null; });
   return r.length ? Math.round(r.reduce(function (s, p) { return s + p.process_rate; }, 0) / r.length * 10) / 10 : null;
 }
+// 신규계정 실적 = 평가 화면 '직접 입력'의 신규계정 실적(지사 전체는 팀 입력의 합, 없으면 지사장 입력)
+function newAccOf(d, team) {
+  var na = d.newAccounts || {}, keys = Object.keys(na);
+  if (team === 'all') {
+    var teamKeys = keys.filter(function (k) { return k !== 'branch'; });
+    return teamKeys.length ? teamKeys.reduce(function (s, k) { return s + na[k]; }, 0) : (na.branch || 0);
+  }
+  var k = keys.find(function (x) { return x !== 'branch' && (x === team || x.indexOf(team) >= 0 || team.indexOf(x) >= 0); });
+  return k ? na[k] : 0;
+}
 function renderDash() {
   var d = G.dash;
   if (!d.plannerStats || !d.plannerStats.length) { $('dashRoot').innerHTML = '<div class="state-box"><div class="state-icon">📭</div>실적 대상 플래너가 없습니다</div>'; return; }
@@ -379,6 +389,7 @@ function renderDash() {
   var own = list.reduce(function (s, p) { return s + (p.ownership_count || 0); }, 0);
   var ownTot = list.reduce(function (s, p) { return s + (p.ownership_total || 0); }, 0);
   var total = sum('total'), rate = avgRate(list);
+  var newAcc = newAccOf(d, G.team);
   var pct = tgt.total_target ? Math.round(total / tgt.total_target * 100) : null;
   html += '<div class="card"><div class="big-lbl">' + (d.ym === 'all' ? '누적 매출' : '이번 달 매출') + (G.team === 'all' ? '' : ' · ' + esc(G.team)) + '</div>' +
     '<div class="big-val">' + total + '<span>/ ' + (tgt.total_target || '-') + '대</span></div>' +
@@ -388,7 +399,7 @@ function renderDash() {
       tile('정수기군', sum('purifier'), tgt.purifier_target, '대') +
       tile('전략상품', sum('strategic'), tgt.strategic_target, '건') +
       tile('매트리스', sum('mattress'), tgt.mattress_target, '대') +
-      tile('특판', sum('special'), tgt.special_target, '건') +
+      tile('신규계정', newAcc, tgt.new_target, '계정', '손으로 입력') +
       tile('소유권 재유입', own, tgt.ownership_target, '건', ownTot ? '만기 ' + ownTot + '건' : '') +
       '<div class="tile"><div class="tile-lbl">평균 처리율</div><div class="tile-val c-' + rateCls(rate) + '">' + (rate != null ? rate + '%' : '-') + '<span>/98%</span></div></div>' +
     '</div></div>';
@@ -400,7 +411,7 @@ function renderDash() {
         '<div class="team-total">' + t.total + '<span>/ ' + (tg.total_target || '-') + '</span></div>' +
         '<div class="bar thin"><i class="b-' + pctCls(tp) + '" style="width:' + Math.min(tp || 0, 100) + '%"></i></div>' +
         '<div class="team-grid"><div>정수기<b>' + t.purifier + '</b></div><div>전략<b>' + t.strategic + '</b></div><div>매트<b>' + t.mattress + '</b></div>' +
-        '<div>특판<b>' + t.special + '</b></div><div>소유권<b>' + t.ownership + '</b></div><div>처리율<b class="c-' + rateCls(tr) + '">' + (tr != null ? tr + '%' : '-') + '</b></div></div></div>';
+        '<div>소유권<b>' + t.ownership + '</b></div><div>처리율<b class="c-' + rateCls(tr) + '">' + (tr != null ? tr + '%' : '-') + '</b></div></div></div>';
     }).join('') + '</div>';
   }
   var canClick = G.who.role === 'admin' || G.who.role === 'manager';
@@ -411,7 +422,7 @@ function renderDash() {
       var ti = teams.indexOf(p.team);
       return '<div class="prow' + (canClick ? ' click' : '') + '"' + (canClick ? ' onclick="openDetail(\'' + esc(p.planner_id) + '\')"' : '') + '>' +
         '<div class="p-main"><div class="p-name">' + esc(p.name) + (p.team ? '<span class="p-team ' + (ti === 0 ? 't1' : 't2') + '">' + esc(p.team) + '</span>' : '') + '</div>' +
-        '<div class="p-meta">전략 <b>' + (c.strategic || 0) + '</b> · 정수기 <b>' + (c.purifierOther || 0) + '</b> · 매트 <b>' + (c.mattress || 0) + '</b> · 특판 <b>' + (c.special || 0) + '</b><br>' +
+        '<div class="p-meta">전략 <b>' + (c.strategic || 0) + '</b> · 정수기 <b>' + (c.purifierOther || 0) + '</b> · 매트 <b>' + (c.mattress || 0) + '</b><br>' +
         '처리율 <b class="c-' + rateCls(p.process_rate) + '">' + (p.process_rate != null ? p.process_rate + '%' : '-') + '</b> · 소유권 <b>' + (p.ownership_count || 0) + '/' + (p.ownership_total || 0) + '</b></div></div>' +
         '<div class="p-right"><div class="p-cnt">' + (c.total || 0) + '<span> / ' + (p.monthly_target || '-') + '</span></div>' +
         '<div class="bar thin"><i class="b-' + pctCls(pp) + '" style="width:' + Math.min(pp || 0, 100) + '%"></i></div>' +
