@@ -197,6 +197,7 @@ body{background:#F2F4F6;color:#191F28}
     <div class="link-box" id="resultLink"></div>
     <button class="modal-btn primary" onclick="copyLink()">🔗 링크 복사 (카톡 전송용)</button>
     <button class="modal-btn email" id="emailBtn" onclick="showEmailInput()" style="display:none">✉️ 이메일 전송</button>
+    <button class="modal-btn pdf" id="printBtn" onclick="openPrint()" style="display:none">🖨 출력하기 (PC)</button>
     <div id="emailInputWrap" style="display:none;margin-bottom:8px">
       <input type="email" id="sendEmail" placeholder="수신 이메일" style="width:100%;padding:12px;border:1.5px solid #e2e8f0;border-radius:8px;font-size:1rem;margin-bottom:8px;outline:none;font-family:inherit">
       <button class="modal-btn email" onclick="sendEmail()">전송</button>
@@ -627,6 +628,7 @@ function createQuote() {
         lastLink    = res.link;
         document.getElementById('resultLink').textContent = res.link;
         document.getElementById('emailBtn').style.display = quoteType === 'corporate' ? 'block' : 'none';
+        document.getElementById('printBtn').style.display = quoteType === 'corporate' ? 'block' : 'none';
         document.getElementById('resultOv').classList.add('show');
       } else {
         alert('오류: ' + res.error);
@@ -656,6 +658,12 @@ function copyLink() {
     document.body.removeChild(ta);
     alert('✅ 링크가 복사되었습니다!');
   }
+}
+
+// 출력하기 — 방금 만든 견적서를 새 탭으로 열어 바로 출력(고객용 화면의 '출력' 버튼과 같은 A4 맞춤)
+function openPrint() {
+  if (!lastLink) return;
+  window.open(lastLink, '_blank');
 }
 
 function showEmailInput() {
