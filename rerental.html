@@ -335,23 +335,23 @@ function downloadReport(){
   var F='맑은 고딕',thin={style:'thin'},bd={top:thin,left:thin,bottom:thin,right:thin};
   ws.getColumn(1).width=1.5;ws.getColumn(2).width=4;for(var c=3;c<=15;c++)ws.getColumn(c).width=(c===5?9.1:8.6);ws.getColumn(16).width=1.5;
   function put(rng,val,o){o=o||{};var a=rng.split(':');if(a.length>1)ws.mergeCells(rng);var cell=ws.getCell(a[0]);cell.value=val;
-    cell.font={name:F,size:o.sz||8,bold:!!o.b};cell.alignment={horizontal:o.h||'center',vertical:'middle',wrapText:o.wrap!==false};
+    cell.font={name:F,size:o.sz||8,bold:!!o.b,color:o.color?{argb:o.color}:undefined};cell.alignment={horizontal:o.h||'center',vertical:'middle',wrapText:o.wrap!==false};
     if(o.nf)cell.numFmt=o.nf;if(o.fill)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.fill}};
     // 테두리: 병합 범위 전체
     if(o.border!==false){var m=/([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/.exec(rng);var c1=colN(m[1]),r1=+m[2],c2=m[3]?colN(m[3]):c1,r2=m[4]?+m[4]:r1;
       for(var rr=r1;rr<=r2;rr++)for(var cc=c1;cc<=c2;cc++){ws.getCell(rr,cc).border=bd;}}
   }
   function colN(s){var n=0;for(var i=0;i<s.length;i++)n=n*26+s.charCodeAt(i)-64;return n;}
-  ws.getRow(1).height=20.25;put('B1:O1','주간 미팅 일지',{sz:16,b:true,border:false});
+  ws.getRow(1).height=20.25;put('B1:O1','주간 미팅 일지',{sz:16,b:true,border:false,fill:'FFD8E4BC'});
   [3,4,5].forEach(function(r){ws.getRow(r).height=21.95;});
   put('B3:D3','본부명',{sz:9,b:true});put('E3:F3',hv[0],{sz:9});put('G3','지사명',{sz:9,b:true});put('H3:I3',hv[1],{sz:9,b:true});put('J3','직급',{sz:9,b:true});put('K3:L3',hv[2],{sz:9,b:true});put('M3','작성자',{sz:9,b:true});put('N3:O3',hv[3],{sz:9,b:true});
   var dt=hv[4]?new Date(hv[4]+'T00:00:00'):null;
   put('B4:D4','회의 일자',{sz:9,b:true});put('E4:F4',dt,{sz:9,nf:'yyyy-mm-dd'});put('G4','회의 시간',{sz:9,b:true});put('H4:I4',hv[5],{sz:9,b:true});put('J4:K4','참석 인원 (총원)',{sz:9,b:true});put('L4:M4',hv[6],{sz:9});put('N4:O4','',{sz:9});
   put('B5:D5','불참자(사유)',{sz:9,b:true});put('E5:O5',hv[7],{sz:9,h:'left'});
   ws.getRow(7).height=21;put('B7:O7','1. 우수 판매 사례 (재렌탈+추가제품 / 재렌탈)',{sz:10,b:true,h:'left',border:false});
-  var GR='FFD9D9D9';ws.getRow(8).height=27.95;ws.getRow(9).height=27.95;
+  var GR='FFD8E4BC';ws.getRow(8).height=27.95;ws.getRow(9).height=27.95;
   put('B8:B9','No.',{b:true,fill:GR});put('C8:F8','기존계약번호',{b:true,fill:GR});put('G8','고객명',{b:true,fill:GR});put('H8:I8','기존제품명',{b:true,fill:GR});put('J8:O9','사례 요약 및 성공 요인',{b:true,fill:GR});
-  put('C9:F9','신규계약번호(추가포함)',{b:true,fill:GR});put('G9','매출일자',{b:true,fill:GR});put('H9:I9','재렌탈/추가제품',{b:true,fill:GR});
+  put('C9:F9','신규계약번호(추가포함)',{b:true,fill:GR});put('G9','매출일자',{b:true,fill:GR});put('H9:I9','재렌탈/추가제품',{b:true,fill:GR,color:'FFFF0000'});
   var r=10,n=Math.max(REP.groups.length,16);
   for(var i=0;i<n;i++){
     var g=REP.groups[i];ws.getRow(r).height=33.95;ws.getRow(r+1).height=33.95;
@@ -361,7 +361,9 @@ function downloadReport(){
     var sd=g?g.rows.map(function(c){return c.sales_date;}).filter(Boolean).sort().pop():'';
     put('C'+(r+1)+':F'+(r+1),g?g.rows.map(function(c){return c.contract_no;}).join(' / '):'',{nf:'@'});
     put('G'+(r+1),g?(sd?new Date(sd+'T00:00:00'):dateLabel(g)):'',{nf:'mm-dd-yy'});
-    put('H'+(r+1)+':I'+(r+1),g?g.main+'/'+g.extra:'');
+    put('H'+(r+1)+':I'+(r+1),g?g.main+'/'+g.extra:'',{fill:'FFFFFF00'});
+    for(var q=2;q<=15;q++){var cc=ws.getCell(r+1,q);cc.border={top:cc.border&&cc.border.top||thin,left:cc.border&&cc.border.left||thin,right:cc.border&&cc.border.right||thin,bottom:{style:'medium'}};}
+    ws.getCell(r,2).border={top:thin,left:thin,right:thin,bottom:{style:'medium'}};
     r+=2;
   }
   r+=1;ws.getRow(r).height=21;put('B'+r+':O'+r,'2. 실패 사례 (재렌탈 실패)',{sz:10,b:true,h:'left',border:false});r++;
