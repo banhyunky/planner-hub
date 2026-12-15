@@ -165,6 +165,7 @@ input,select,button,textarea{font-family:inherit}
   <button class="tab-btn active" data-tab="dash" onclick="switchTab('dash')">대시보드</button>
   <button class="tab-btn" data-tab="eval" onclick="switchTab('eval')" style="display:none">평가</button>
   <button class="tab-btn" data-tab="input" onclick="switchTab('input')" style="display:none">실적 입력</button>
+  <button class="tab-btn" data-tab="rerental" onclick="location.href='rerental.html'" style="display:none">재렌탈</button>
   <button class="tab-btn" data-tab="planner" onclick="switchTab('planner')" style="display:none">플래너 관리</button>
 </div>
 
@@ -346,6 +347,7 @@ function setupRole() {
     $('tabbar').style.display = 'flex';
     document.querySelector('[data-tab="eval"]').style.display = w.canEval ? '' : 'none';
     document.querySelector('[data-tab="input"]').style.display = isMgr ? '' : 'none';
+    document.querySelector('[data-tab="rerental"]').style.display = isMgr ? '' : 'none';
     document.querySelector('[data-tab="planner"]').style.display = w.role === 'admin' ? '' : 'none';
   }
   if (w.isSuperAdmin) $('promoUp').style.display = '';
