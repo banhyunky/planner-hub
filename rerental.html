@@ -49,9 +49,11 @@ h2{font-size:1rem;margin-bottom:8px}
 .case .row input{width:100%}
 .fail td input{width:100%}
 #rpt{display:none}
+.embed .topbar{display:none}
 </style>
 </head>
 <body>
+<script>if(/[?&]embed=1/.test(location.search))document.body.className="embed";</script>
 <div class="topbar">
   <button class="back" onclick="location.href='sales.html'">‹ 지사매출</button>
   <div class="logo">재렌탈 정리</div>

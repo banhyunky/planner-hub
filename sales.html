@@ -164,8 +164,8 @@ input,select,button,textarea{font-family:inherit}
 <div class="tabbar" id="tabbar" style="display:none">
   <button class="tab-btn active" data-tab="dash" onclick="switchTab('dash')">대시보드</button>
   <button class="tab-btn" data-tab="eval" onclick="switchTab('eval')" style="display:none">평가</button>
+  <button class="tab-btn" data-tab="rerental" onclick="switchTab('rerental')" style="display:none">재렌탈</button>
   <button class="tab-btn" data-tab="input" onclick="switchTab('input')" style="display:none">실적 입력</button>
-  <button class="tab-btn" data-tab="rerental" onclick="location.href='rerental.html'" style="display:none">재렌탈</button>
   <button class="tab-btn" data-tab="planner" onclick="switchTab('planner')" style="display:none">플래너 관리</button>
 </div>
 
@@ -190,7 +190,7 @@ input,select,button,textarea{font-family:inherit}
       <label class="file-btn">파일 선택 또는 끌어다 놓기 (.xls, .xlsx)<input type="file" accept=".xls,.xlsx" onchange="onSalesFile(this)"></label>
       <div class="pv" id="pvSales"></div>
     </div>
-    <div class="up-card" id="rerentalCard" onclick="location.href='rerental.html'" style="cursor:pointer">
+    <div class="up-card" id="rerentalCard" onclick="switchTab('rerental')" style="cursor:pointer">
       <div class="up-head"><div class="up-ico" style="background:#ECFDF5">🔄</div>
         <div><div class="up-title">재렌탈 정리 · 주간 미팅 일지 ›</div><div class="up-desc">올린 매출에서 팀별 재렌탈 건을 불러와 기존 계약번호·회차·매변사유를 입력하고, 주간 미팅 일지 엑셀까지 만들어요.</div></div></div>
     </div>
@@ -243,6 +243,10 @@ input,select,button,textarea{font-family:inherit}
       <button class="manual-toggle" onclick="toggleManual()" id="manualBtn">직접 입력·수정 열기 ▾</button>
       <div id="manualRoot" style="display:none"></div>
     </div>
+  </div>
+
+  <div class="tab-panel" id="tab-rerental">
+    <iframe id="rrFrame" style="width:100%;height:calc(100vh - 130px);min-height:520px;border:0;background:transparent" title="재렌탈 정리"></iframe>
   </div>
 
   <div class="tab-panel" id="tab-planner">
@@ -324,6 +328,7 @@ function switchTab(t) {
   if (t === 'input' && !G.input) loadInput().catch(function () {});
   if (t === 'planner') loadPlanners();
   if (t === 'eval') loadEval();
+  if (t === 'rerental') { var f = $('rrFrame'); if (!f.getAttribute('src')) f.setAttribute('src', 'rerental.html?embed=1'); }
 }
 
 // ── 대시보드 ──
