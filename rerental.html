@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>재렌탈 정리 · 플래너허브</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#F2F4F6;color:#191F28;padding-bottom:60px;font-size:14px}
+input,select,button,textarea{font-family:inherit;font-size:13px}
+.topbar{background:#fff;position:sticky;top:0;z-index:50;padding:10px 14px;border-bottom:1px solid #EEF0F3;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.topbar .logo{font-size:1.05rem;font-weight:700}
+.back{background:#F2F4F6;color:#333D4B;border:none;padding:8px 12px;border-radius:8px;font-weight:700;cursor:pointer}
+.wrap{max-width:1180px;margin:0 auto;padding:12px}
+.card{background:#fff;border-radius:12px;padding:12px;margin-bottom:12px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl label{font-weight:700;color:#4E5968}
+.sel,.inp{border:1px solid #D1D6DB;border-radius:8px;padding:7px 9px;background:#fff}
+.btn{border:none;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;background:#F2F4F6;color:#333D4B}
+.btn.pri{background:#3182F6;color:#fff}
+.btn.grn{background:#12B76A;color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.note{color:#6B7684;font-size:12px;margin-top:6px;line-height:1.5}
+.tbl-wrap{overflow:auto;max-height:68vh;border:1px solid #EEF0F3;border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:1040px}
+th{background:#F9FAFB;position:sticky;top:0;z-index:5;font-size:12px;color:#4E5968;padding:7px 6px;border-bottom:1px solid #E5E8EB;white-space:nowrap}
+td{padding:4px 5px;border-bottom:1px solid #F2F4F6;vertical-align:middle;font-size:12.5px}
+tr.dirty td{background:#FFF9E6}
+tr.skip td{opacity:.55}
+td input,td select{width:100%;padding:5px 6px;border:1px solid #D1D6DB;border-radius:6px;font-size:12.5px}
+td.no{white-space:nowrap;font-family:Consolas,monospace}
+.cp{border:none;background:#EFF6FF;color:#3182F6;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;margin-left:4px}
+.tag{display:inline-block;background:#F2F4F6;border-radius:6px;padding:2px 6px;font-size:11px;color:#4E5968}
+.state{text-align:center;color:#6B7684;padding:40px 10px}
+.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#191F28;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;z-index:99;max-width:90%}
+.toast.show{opacity:1}
+h2{font-size:1rem;margin-bottom:8px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.grid2 label{display:block;font-size:12px;color:#6B7684;margin-bottom:2px;font-weight:700}
+.grid2 input{width:100%}
+.case{border:1px solid #E5E8EB;border-radius:10px;padding:10px;margin-bottom:8px}
+.case .hd{font-weight:700;margin-bottom:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.case textarea{width:100%;min-height:56px;border:1px solid #D1D6DB;border-radius:8px;padding:7px;resize:vertical}
+.case .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px;margin-bottom:6px}
+.case .row div label{font-size:11px;color:#6B7684;font-weight:700;display:block}
+.case .row input{width:100%}
+.fail td input{width:100%}
+#rpt{display:none}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <button class="back" onclick="location.href='sales.html'">‹ 지사매출</button>
+  <div class="logo">재렌탈 정리</div>
+  <div style="min-width:58px"></div>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <div class="ctl">
+      <label>팀</label><select class="sel" id="teamSel"></select>
+      <label>접수일</label>
+      <input type="date" class="inp" id="dFrom"> ~ <input type="date" class="inp" id="dTo">
+      <button class="btn pri" onclick="loadCases()">조회</button>
+      <span class="note" id="fresh" style="margin:0"></span>
+    </div>
+    <div class="note">매출 데이터는 지사장님이 올린 매출 엑셀(BigQuery)에서 자동으로 읽어옵니다. 아래 <b>기존 계약번호 · 회차 · 매변사유</b>만 직접 입력하면 되고, 입력한 값은 계약번호 기준으로 저장돼 매출을 다시 올려도 지워지지 않습니다.</div>
+  </div>
+
+  <div class="card" id="listCard" style="display:none">
+    <div class="ctl" style="justify-content:space-between;margin-bottom:8px">
+      <div class="ctl">
+        <button class="btn grn" id="saveBtn" onclick="saveDirty()">변경분 저장</button>
+        <button class="btn" onclick="autoFill()">기존제품·회차 자동채움</button>
+        <button class="btn" onclick="copyTsv()">표 복사(엑셀에 붙여넣기)</button>
+        <button class="btn" onclick="downloadList()">표 엑셀 저장</button>
+      </div>
+      <div class="ctl">
+        <label><input type="checkbox" id="onlyBlank" onchange="render()"> 매변사유 안 정한 건만</label>
+        <button class="btn pri" onclick="openReport()">주간 미팅 일지 만들기</button>
+      </div>
+    </div>
+    <div class="tbl-wrap"><table id="tbl"><thead><tr>
+      <th>#</th><th>접수일</th><th>고객명</th><th>플래너</th><th>상품명</th><th>렌탈규정</th><th>계약번호</th><th>기존 계약번호</th><th>회차</th><th>매변사유</th><th>기존제품명</th><th>약칭</th>
+    </tr></thead><tbody id="tb"></tbody></table></div>
+    <div class="note">• 기존 계약번호는 숫자만 붙여넣어도 <b>13-0506473-21-16109</b> 형태로 자동 정리됩니다. 엑셀에서 여러 칸을 복사해 첫 칸에 붙여넣으면 아래로 차례대로 채워집니다.<br>• 계약번호 옆 [복사] 버튼으로 바로 복사할 수 있습니다.</div>
+  </div>
+
+  <div class="card" id="rpt">
+    <h2>주간 미팅 일지</h2>
+    <div class="grid2" id="hdr"></div>
+    <h2 style="margin-top:14px">1. 우수 판매 사례 (재렌탈+추가제품 / 재렌탈)</h2>
+    <div class="note" style="margin:0 0 6px">매변사유가 정해진 건(신규추가 제외)을 고객별로 묶어 자동으로 만들었습니다. 문구는 직접 고칠 수 있고 [저장]을 누르면 다음에도 유지됩니다.</div>
+    <div id="cases"></div>
+    <h2 style="margin-top:14px">2. 실패 사례 (재렌탈 실패)</h2>
+    <div class="tbl-wrap" style="max-height:none"><table class="fail" style="min-width:900px"><thead><tr><th>계약번호</th><th>고객명</th><th>현재사용제품</th><th>권유제품</th><th>컨택방법</th><th>상담내용</th><th>실패사유</th></tr></thead><tbody id="fails"></tbody></table></div>
+    <button class="btn" style="margin-top:6px" onclick="addFail()">+ 행 추가</button>
+    <h2 style="margin-top:14px">3. 현장 의견</h2>
+    <textarea id="opinion" style="width:100%;min-height:80px;border:1px solid #D1D6DB;border-radius:8px;padding:8px"></textarea>
+    <div class="ctl" style="margin-top:12px">
+      <button class="btn pri" onclick="saveSummaries()">문구 저장</button>
+      <button class="btn grn" onclick="downloadReport()">일지 엑셀 내려받기</button>
+      <button class="btn" onclick="copyReport()">1번 표 복사</button>
+    </div>
+  </div>
+  <div class="state" id="msg">기간을 고르고 [조회]를 눌러 주세요.</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script>
+var INIT_NAME='',INIT_PHONE='',INIT_TOKEN='',INIT_DK='';
+(function(){var u=null;try{u=JSON.parse(localStorage.getItem('rentalUser')||'null');INIT_DK=localStorage.getItem('rentalDeviceKey')||'';}catch(e){}
+  if(!u||!u.sessionToken){location.replace('./');return;}
+  INIT_NAME=u.name||'';INIT_PHONE=u.phone||'';INIT_TOKEN=u.sessionToken;})();
+var API_URL='https://script.google.com/macros/s/AKfycbxHR4Z7CQOj2lZNb4UXL2AwSWnAAZuAyTARFaYJBSChKWgr2i0saCVV78h6FA_cCvEgmA/exec';
+function $(i){return document.getElementById(i);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function authCred(){return{name:INIT_NAME,phone:INIT_PHONE,token:INIT_TOKEN,dk:INIT_DK};}
+function api(fn){
+  var args=[authCred()].concat([].slice.call(arguments,1));
+  return fetch(API_URL,{method:'POST',body:JSON.stringify({fn:fn,args:args})})
+    .then(function(r){return r.json();},function(){throw new Error('인터넷 연결을 확인하고 다시 시도해 주세요.');})
+    .then(function(d){if(!d.ok)throw new Error(d.error||'오류');if(d.result&&d.result.error)throw new Error(d.result.error);return d.result;});
+}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('show');},2400);}
+function normNo(v){var s=String(v==null?'':v).replace(/[\s\u0000-\u001f]+/g,'');var d=s.replace(/-/g,'');
+  if(/^\d{16}$/.test(d))return d.slice(0,2)+'-'+d.slice(2,9)+'-'+d.slice(9,11)+'-'+d.slice(11);return s;}
+function copyText(t){
+  if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(t).then(function(){toast('복사했어요');},fb);
+  fb();function fb(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('복사했어요');}catch(e){toast('복사 실패');}document.body.removeChild(a);}
+}
+function ymd(d){var z=function(n){return(n<10?'0':'')+n;};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());}
+function md(s){return s?s.slice(5,7)+'.'+s.slice(8,10):'';}
+
+var G={team:'',teams:[],cases:[],reasons:[],who:'',last:'',dirty:{}};
+
+(function init(){
+  var now=new Date(),mon=new Date(now);mon.setDate(now.getDate()-((now.getDay()+6)%7)-7); // 지난주 월요일
+  var sun=new Date(mon);sun.setDate(mon.getDate()+13);
+  $('dFrom').value=ymd(mon);$('dTo').value=ymd(sun>now?now:sun);
+  api('getRerentalCases',null,'',ymd(mon),ymd(now)).then(function(r){
+    G.teams=r.teams;G.reasons=r.reasons;G.who=r.who;
+    $('teamSel').innerHTML=r.teams.map(function(t){return'<option>'+t+'</option>';}).join('');
+  }).catch(function(e){$('msg').textContent=e.message;});
+})();
+
+function loadCases(){
+  var team=$('teamSel').value,f=$('dFrom').value,t=$('dTo').value;
+  if(!f||!t){toast('접수일 기간을 골라 주세요');return;}
+  $('msg').style.display='block';$('msg').textContent='불러오는 중...';$('listCard').style.display='none';$('rpt').style.display='none';
+  api('getRerentalCases',null,team,f,t).then(function(r){
+    G.team=r.team;G.cases=r.cases;G.reasons=r.reasons;G.who=r.who;G.last=r.lastReceipt;G.dirty={};
+    $('fresh').textContent='매출 데이터 최근 접수일: '+(r.lastReceipt||'-');
+    $('msg').style.display=r.cases.length?'none':'block';
+    if(!r.cases.length)$('msg').textContent='이 기간에 해당하는 건이 없습니다. (매출 엑셀이 아직 안 올라왔을 수 있어요)';
+    $('listCard').style.display=r.cases.length?'block':'none';
+    render();
+  }).catch(function(e){$('msg').textContent=e.message;});
+}
+
+function render(){
+  var only=$('onlyBlank').checked,h='';
+  G.cases.forEach(function(c,i){
+    if(only&&c.reason)return;
+    var d=G.dirty[c.contract_no]?' dirty':'';
+    var sk=c.reason==='신규추가'?' skip':'';
+    h+='<tr class="'+d+sk+'" data-i="'+i+'"><td>'+(i+1)+'</td><td>'+esc(c.receipt_date.slice(5))+'</td><td>'+esc(c.customer)+'</td><td>'+esc(c.planner)+'</td>'
+     +'<td title="'+esc(c.product)+'" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c.product)+'</td><td><span class="tag">'+esc(c.rule)+'</span></td>'
+     +'<td class="no">'+esc(c.contract_no)+'<button class="cp" onclick="copyText(\''+c.contract_no+'\')">복사</button></td>'
+     +'<td style="min-width:170px"><input data-f="prev_no" value="'+esc(c.prev_no)+'" placeholder="13-0000000-00-00000"></td>'
+     +'<td style="width:64px"><input data-f="round" inputmode="numeric" value="'+esc(c.round)+'"></td>'
+     +'<td style="min-width:120px"><select data-f="reason"><option value=""></option>'+G.reasons.map(function(r){return'<option'+(r===c.reason?' selected':'')+'>'+r+'</option>';}).join('')+'</select></td>'
+     +'<td style="min-width:120px"><input data-f="prev_product" value="'+esc(c.prev_product)+'"></td>'
+     +'<td style="min-width:90px"><input data-f="short_name" value="'+esc(c.short_name||shortName(c.product))+'"></td></tr>';
+  });
+  $('tb').innerHTML=h;
+}
+
+$('tb').addEventListener('change',function(e){
+  var el=e.target,tr=el.closest('tr');if(!tr)return;var c=G.cases[tr.dataset.i],f=el.dataset.f;if(!f)return;
+  var v=el.value.trim();
+  if(f==='prev_no'){v=normNo(v);el.value=v;}
+  c[f]=v;G.dirty[c.contract_no]=1;tr.classList.add('dirty');
+});
+$('tb').addEventListener('paste',function(e){
+  var el=e.target;if(!el||el.dataset.f!=='prev_no')return;
+  var txt=(e.clipboardData||window.clipboardData).getData('text');
+  var parts=txt.split(/\r?\n/).map(function(s){return s.split('\t')[0].trim();}).filter(function(s,i,a){return s||i<a.length-1;});
+  if(parts.length<2)return;
+  e.preventDefault();
+  var tr=el.closest('tr');
+  parts.forEach(function(p){
+    if(!tr)return;var c=G.cases[tr.dataset.i];var inp=tr.querySelector('[data-f=prev_no]');
+    var v=normNo(p);inp.value=v;c.prev_no=v;G.dirty[c.contract_no]=1;tr.classList.add('dirty');
+    tr=tr.nextElementSibling;
+  });
+  toast(parts.length+'칸 붙여넣었어요 (저장 눌러야 반영돼요)');
+});
+
+function payload(c){return{contract_no:c.contract_no,prev_no:c.prev_no,round:c.round,reason:c.reason,prev_product:c.prev_product,short_name:c.short_name||'',summary:c.summary||''};}
+function saveDirty(){
+  var items=G.cases.filter(function(c){return G.dirty[c.contract_no];}).map(payload);
+  if(!items.length){toast('저장할 변경이 없어요');return;}
+  $('saveBtn').disabled=true;
+  api('saveRerentalManual',null,G.team,items).then(function(r){
+    G.dirty={};render();toast(r.saved+'건 저장'+(r.skipped?' (제외 '+r.skipped+')':''));
+  }).catch(function(e){toast(e.message);}).then(function(){$('saveBtn').disabled=false;});
+}
+function autoFill(){
+  var need=G.cases.filter(function(c){return c.prev_no&&(!c.prev_product||!c.round);});
+  if(!need.length){toast('채울 건이 없어요 (기존 계약번호를 먼저 입력)');return;}
+  api('lookupPrevContracts',null,need.map(function(c){return c.prev_no;})).then(function(r){
+    var n=0;need.forEach(function(c){var f=r.found[c.prev_no];if(!f)return;
+      if(!c.prev_product&&f.product){c.prev_product=shortName(f.product);n++;}
+      if(!c.round&&f.months){c.round=f.months;}
+      G.dirty[c.contract_no]=1;});
+    render();toast(n+'건 채웠어요. 확인 후 저장하세요');
+  }).catch(function(e){toast(e.message);});
+}
+
+// ── 제품 약칭 ──
+function shortName(p){
+  p=String(p||'');
+  var rules=[[/러블리\s*트리/,'러블리트리'],[/The\s*M/i,'The M'],[/토타/,'토타R'],[/서밋/,'서밋'],[/B\s*-?370/i,'비데B370'],[/B\s*-?360/i,'비데B360'],[/얼음\s*새니타/,'얼음새니타'],[/냉온\s*새니타/,'냉온새니타'],[/옴니\s*플러스/,'옴니플러스']];
+  for(var i=0;i<rules.length;i++)if(rules[i][0].test(p))return rules[i][1];
+  return p.replace(/^청호\s*/,'').replace(/\(.*?\)/g,'').trim();
+}
+
+// ── 목록을 엑셀/복사용 ──
+function listRows(){
+  var head=['순번','접수일','고객명','플래너','상품명','렌탈규정','계약번호','기존계약번호','회차','매변사유','기존제품명'];
+  var rows=G.cases.map(function(c,i){return[i+1,c.receipt_date,c.customer,c.planner,c.product,c.rule,c.contract_no,c.prev_no,c.round,c.reason,c.prev_product];});
+  return[head].concat(rows);
+}
+function copyTsv(){copyText(listRows().map(function(r){return r.join('\t');}).join('\n'));}
+function saveBlob(wb,name){wb.xlsx.writeBuffer().then(function(buf){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);});}
+function downloadList(){
+  if(typeof ExcelJS==='undefined'){toast('엑셀 도구를 불러오지 못했어요. 표 복사를 써 주세요');return;}
+  var wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(G.team+' 재렌탈');
+  listRows().forEach(function(r){ws.addRow(r);});
+  ws.getRow(1).font={bold:true};[6,10,10,8,34,10,22,22,6,14,14].forEach(function(w,i){ws.getColumn(i+1).width=w;});
+  ws.getColumn(7).numFmt='@';ws.getColumn(8).numFmt='@';
+  saveBlob(wb,'재렌탈정리_'+G.team+'_'+$('dFrom').value+'_'+$('dTo').value+'.xlsx');
+}
+
+// ── 주간 미팅 일지 ──
+var REP={groups:[]};
+function buildGroups(){
+  var by={},order=[];
+  G.cases.forEach(function(c){
+    if(!c.reason||c.reason==='신규추가')return;
+    var k=c.customer;
+    if(!by[k]){by[k]={customer:k,rows:[]};order.push(k);}
+    by[k].rows.push(c);
+  });
+  return order.map(function(k){return by[k];});
+}
+function autoSummary(g){
+  var r=g.rows,m=r[0],planner=m.planner,recv=md(m.receipt_date);
+  var news=r.map(function(c){return c.short_name||shortName(c.product);});
+  var main=news[0],extra='';
+  var bi=-1;r.forEach(function(c,i){if(/비데/.test(c.product))bi=i;});
+  if(r.length>1){if(bi>0){extra=news[bi];main=news[0];}else if(bi===0){extra=news[0];main=news[1];}else{main=news.join('/');}}
+  var round=m.round?m.round+'회차 ':'',t='';
+  switch(m.reason){
+    case '소유권이전':t=round+'소유권이전 도래 계정 재렌탈 안내 → '+main+' 교체 성공';break;
+    case '스마트중 매변':t='스마트 계약 사용 중 매변 안내 → '+main+' 교체 성공';break;
+    case '일반고객건':t='기존 고객 대상 추가 렌탈 안내('+(m.rule||'')+') → '+main+' 계약';break;
+    default:t=round+'도래 고객 재렌탈 프로모션 안내 → '+main+' 교체 성공';
+  }
+  t+='\n(담당 '+planner+', '+recv+' 접수)';
+  if(m.reason==='재렌탈+추가제품'&&extra)t+='\n재렌탈하면서 '+extra+' 추가 계약(재렌탈+추가제품)';
+  return{text:t,main:main,extra:extra||'없음'};
+}
+function openReport(){
+  REP.groups=buildGroups();
+  var hv=REP.hdr||{};var z=new Date();
+  var fields=[['본부명',hv.hq||'전라본부'],['지사명',hv.br||'대전 중구지사'],['직급',hv.pos||'팀장'],['작성자',hv.name||G.who],
+    ['회의 일자',hv.date||ymd(z)],['회의 시간',hv.time||'오전 10시'],['참석 인원(총원)',hv.att||''],['불참자(사유)',hv.abs||'']];
+  $('hdr').innerHTML=fields.map(function(f,i){return'<div><label>'+f[0]+'</label><input id="h'+i+'" value="'+esc(f[1])+'"'+(i===4?' type="date"':'')+'></div>';}).join('');
+  var h='';
+  REP.groups.forEach(function(g,i){
+    var a=autoSummary(g);var saved=g.rows.map(function(c){return c.summary;}).filter(Boolean)[0];
+    g.text=saved||a.text;g.main=a.main;g.extra=a.extra;
+    var prevs=g.rows.map(function(c){return c.prev_no;}).filter(function(x,j,arr){return x&&arr.indexOf(x)===j;});
+    var prod=g.rows.map(function(c){return c.prev_product;}).filter(function(x,j,arr){return x&&arr.indexOf(x)===j;});
+    var miss=!prevs.length||!prod.length;
+    g.prevs=prevs;g.prod=prod;
+    h+='<div class="case"><div class="hd"><span>'+(i+1)+'. '+esc(g.customer)+' <span class="tag">'+esc(g.rows[0].reason)+'</span>'+(miss?' <span class="tag" style="background:#FFEBEE;color:#D32F2F">기존계약번호/제품 비어 있음</span>':'')+'</span>'
+      +'<span><button class="cp" onclick="resetText('+i+')">자동문구로 되돌리기</button></span></div>'
+      +'<div class="row"><div><label>기존계약번호</label><input readonly value="'+esc(prevs.join(' / '))+'"></div><div><label>신규계약번호</label><input readonly value="'+esc(g.rows.map(function(c){return c.contract_no;}).join(' / '))+'"></div>'
+      +'<div><label>기존제품명</label><input readonly value="'+esc(prod.join('/'))+'"></div><div><label>매출일자/설치예정</label><input readonly value="'+esc(dateLabel(g))+'"></div></div>'
+      +'<textarea id="tx'+i+'">'+esc(g.text)+'</textarea></div>';
+  });
+  $('cases').innerHTML=h||'<div class="note">매변사유가 정해진 건이 없습니다. 목록에서 매변사유를 먼저 골라 주세요.</div>';
+  if(!$('fails').children.length){for(var k=0;k<6;k++)addFail();}
+  $('rpt').style.display='block';$('rpt').scrollIntoView({behavior:'smooth'});
+}
+function resetText(i){var g=REP.groups[i];$('tx'+i).value=autoSummary(g).text;}
+function dateLabel(g){
+  var sd=g.rows.map(function(c){return c.sales_date;}).filter(Boolean).sort().pop();
+  if(sd)return sd;
+  var pd=g.rows.map(function(c){return c.install_date||c.delivery_planned;}).filter(Boolean).sort().pop();
+  return pd?'설치예정 '+md(pd):'설치예정';
+}
+function addFail(){
+  var tr=document.createElement('tr');
+  tr.innerHTML=[0,1,2,3,4,5,6].map(function(){return'<td><input></td>';}).join('');
+  $('fails').appendChild(tr);
+}
+function collectText(){REP.groups.forEach(function(g,i){var el=$('tx'+i);if(el)g.text=el.value;});}
+function saveSummaries(){
+  collectText();
+  var items=[];REP.groups.forEach(function(g){g.rows.forEach(function(c,j){c.summary=(j===0)?g.text:c.summary;if(j===0)items.push(payload(c));});});
+  api('saveRerentalManual',null,G.team,items).then(function(r){toast('문구 저장 '+r.saved+'건');}).catch(function(e){toast(e.message);});
+}
+function hdrVals(){var v=[];for(var i=0;i<8;i++)v.push($('h'+i).value);REP.hdr={hq:v[0],br:v[1],pos:v[2],name:v[3],date:v[4],time:v[5],att:v[6],abs:v[7]};return v;}
+function copyReport(){
+  collectText();var rows=['No.\t기존계약번호\t고객명\t기존제품명\t사례 요약 및 성공 요인','\t신규계약번호(추가포함)\t매출일자\t재렌탈/추가제품\t'];
+  REP.groups.forEach(function(g,i){
+    rows.push((i+1)+'\t'+g.prevs.join(' / ')+'\t'+g.customer+'\t'+g.prod.join('/')+'\t"'+g.text.replace(/"/g,'""')+'"');
+    rows.push('\t'+g.rows.map(function(c){return c.contract_no;}).join(' / ')+'\t'+dateLabel(g)+'\t'+g.main+'/'+g.extra+'\t');
+  });
+  copyText(rows.join('\n'));
+}
+
+function downloadReport(){
+  if(typeof ExcelJS==='undefined'){toast('엑셀 도구를 불러오지 못했어요. [1번 표 복사]를 써 주세요');return;}
+  collectText();var hv=hdrVals();
+  var wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('양식',{pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:1,margins:{left:.2,right:.2,top:.4,bottom:.4,header:.2,footer:.2}}});
+  var F='맑은 고딕',thin={style:'thin'},bd={top:thin,left:thin,bottom:thin,right:thin};
+  ws.getColumn(1).width=1.5;ws.getColumn(2).width=4;for(var c=3;c<=15;c++)ws.getColumn(c).width=(c===5?9.1:8.6);ws.getColumn(16).width=1.5;
+  function put(rng,val,o){o=o||{};var a=rng.split(':');if(a.length>1)ws.mergeCells(rng);var cell=ws.getCell(a[0]);cell.value=val;
+    cell.font={name:F,size:o.sz||8,bold:!!o.b};cell.alignment={horizontal:o.h||'center',vertical:'middle',wrapText:o.wrap!==false};
+    if(o.nf)cell.numFmt=o.nf;if(o.fill)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:o.fill}};
+    // 테두리: 병합 범위 전체
+    if(o.border!==false){var m=/([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/.exec(rng);var c1=colN(m[1]),r1=+m[2],c2=m[3]?colN(m[3]):c1,r2=m[4]?+m[4]:r1;
+      for(var rr=r1;rr<=r2;rr++)for(var cc=c1;cc<=c2;cc++){ws.getCell(rr,cc).border=bd;}}
+  }
+  function colN(s){var n=0;for(var i=0;i<s.length;i++)n=n*26+s.charCodeAt(i)-64;return n;}
+  ws.getRow(1).height=20.25;put('B1:O1','주간 미팅 일지',{sz:16,b:true,border:false});
+  [3,4,5].forEach(function(r){ws.getRow(r).height=21.95;});
+  put('B3:D3','본부명',{sz:9,b:true});put('E3:F3',hv[0],{sz:9});put('G3','지사명',{sz:9,b:true});put('H3:I3',hv[1],{sz:9,b:true});put('J3','직급',{sz:9,b:true});put('K3:L3',hv[2],{sz:9,b:true});put('M3','작성자',{sz:9,b:true});put('N3:O3',hv[3],{sz:9,b:true});
+  var dt=hv[4]?new Date(hv[4]+'T00:00:00'):null;
+  put('B4:D4','회의 일자',{sz:9,b:true});put('E4:F4',dt,{sz:9,nf:'yyyy-mm-dd'});put('G4','회의 시간',{sz:9,b:true});put('H4:I4',hv[5],{sz:9,b:true});put('J4:K4','참석 인원 (총원)',{sz:9,b:true});put('L4:M4',hv[6],{sz:9});put('N4:O4','',{sz:9});
+  put('B5:D5','불참자(사유)',{sz:9,b:true});put('E5:O5',hv[7],{sz:9,h:'left'});
+  ws.getRow(7).height=21;put('B7:O7','1. 우수 판매 사례 (재렌탈+추가제품 / 재렌탈)',{sz:10,b:true,h:'left',border:false});
+  var GR='FFD9D9D9';ws.getRow(8).height=27.95;ws.getRow(9).height=27.95;
+  put('B8:B9','No.',{b:true,fill:GR});put('C8:F8','기존계약번호',{b:true,fill:GR});put('G8','고객명',{b:true,fill:GR});put('H8:I8','기존제품명',{b:true,fill:GR});put('J8:O9','사례 요약 및 성공 요인',{b:true,fill:GR});
+  put('C9:F9','신규계약번호(추가포함)',{b:true,fill:GR});put('G9','매출일자',{b:true,fill:GR});put('H9:I9','재렌탈/추가제품',{b:true,fill:GR});
+  var r=10,n=Math.max(REP.groups.length,16);
+  for(var i=0;i<n;i++){
+    var g=REP.groups[i];ws.getRow(r).height=33.95;ws.getRow(r+1).height=33.95;
+    put('B'+r+':B'+(r+1),i+1,{b:true});
+    put('C'+r+':F'+r,g?g.prevs.join(' / '):'',{nf:'@'});put('G'+r,g?g.customer:'');put('H'+r+':I'+r,g?g.prod.join('/'):'');
+    put('J'+r+':O'+(r+1),g?g.text:'');
+    var sd=g?g.rows.map(function(c){return c.sales_date;}).filter(Boolean).sort().pop():'';
+    put('C'+(r+1)+':F'+(r+1),g?g.rows.map(function(c){return c.contract_no;}).join(' / '):'',{nf:'@'});
+    put('G'+(r+1),g?(sd?new Date(sd+'T00:00:00'):dateLabel(g)):'',{nf:'mm-dd-yy'});
+    put('H'+(r+1)+':I'+(r+1),g?g.main+'/'+g.extra:'');
+    r+=2;
+  }
+  r+=1;ws.getRow(r).height=21;put('B'+r+':O'+r,'2. 실패 사례 (재렌탈 실패)',{sz:10,b:true,h:'left',border:false});r++;
+  ws.getRow(r).height=27.95;
+  put('B'+r,'No.',{b:true,fill:GR});put('C'+r+':E'+r,'계약번호',{b:true,fill:GR});put('F'+r,'고객명',{b:true,fill:GR});put('G'+r,'현재사용제품',{b:true,fill:GR});put('H'+r,'권유제품',{b:true,fill:GR});put('I'+r,'컨택방법',{b:true,fill:GR});put('J'+r+':N'+r,'상담내용',{b:true,fill:GR});put('O'+r,'실패사유',{b:true,fill:GR});r++;
+  var fr=[].slice.call($('fails').children).map(function(tr){return[].slice.call(tr.querySelectorAll('input')).map(function(x){return x.value;});});
+  var fcount=Math.max(6,fr.length);
+  for(var k=0;k<fcount;k++){var v=fr[k]||['','','','','','',''];ws.getRow(r).height=37.5;
+    put('B'+r,k+1);put('C'+r+':E'+r,v[0],{nf:'@'});put('F'+r,v[1]);put('G'+r,v[2]);put('H'+r,v[3]);put('I'+r,v[4]);put('J'+r+':N'+r,v[5]);put('O'+r,v[6]);r++;}
+  r+=1;ws.getRow(r).height=21;put('B'+r+':O'+r,'3. 현 장 의 견',{sz:10,b:true,h:'left',border:false});r++;
+  ws.getRow(r).height=24;ws.getRow(r+1).height=24;ws.getRow(r+2).height=24;
+  put('B'+r+':O'+(r+2),$('opinion').value,{sz:9,h:'left'});
+  ws.pageSetup.printArea='A1:P'+(r+2);
+  saveBlob(wb,'주간미팅일지_'+(hv[4]||'')+'_'+hv[3]+'.xlsx');
+}
+</script>
+</body>
+</html>
