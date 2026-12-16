@@ -2412,5 +2412,42 @@ document.addEventListener('DOMContentLoaded', function(){
 })();
 </script>
 <script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js');});}</script>
+<!-- 쇼핑몰 업데이트 안내 팝업 (2026-12-16) -->
+<div class="ov" id="shopUpdateOv" onclick="closeShopUpdate(event)">
+  <div class="modal" style="max-width:420px">
+    <h2>🛍️ 쇼핑몰 업데이트 안내</h2>
+    <div style="font-size:.98rem;line-height:1.65;color:#334155">
+      <p style="margin-bottom:10px">내 쇼핑몰이 청호 공식몰 기준으로 전면 정비됐습니다.</p>
+      <ul style="margin:0 0 4px 18px;padding:0">
+        <li>공식몰 판매중 제품 전부 반영 (총 109개)</li>
+        <li>렌탈료·카드혜택가 공식홈과 동일하게 정비</li>
+        <li>방문관리·자가관리 점검주기까지 표시</li>
+        <li>매일 새벽 자동으로 최신 정보 업데이트</li>
+      </ul>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin:14px 0 4px;font-size:.92rem;color:#64748b;cursor:pointer">
+      <input type="checkbox" id="shopUpdateHideToday" style="width:20px;height:20px;accent-color:#2563eb;margin:0"> 오늘 하루 보지 않기
+    </label>
+    <div class="mbtns">
+      <button class="mbtn-cancel" onclick="closeShopUpdate()">닫기</button>
+      <button class="mbtn-send" onclick="goShopFromUpdate()">쇼핑몰 바로가기</button>
+    </div>
+  </div>
+</div>
+<script>
+function _shopUpdateKey(){var d=new Date();return 'shopUpdateHide_'+d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();}
+function showShopUpdate(){
+  try{ if(localStorage.getItem(_shopUpdateKey())) return; }catch(e){}
+  var ov=document.getElementById('shopUpdateOv'); if(ov) ov.classList.add('show');
+}
+function closeShopUpdate(e){
+  if(e && e.target!==e.currentTarget) return;
+  var cb=document.getElementById('shopUpdateHideToday');
+  if(cb && cb.checked){ try{ localStorage.setItem(_shopUpdateKey(),'1'); }catch(err){} }
+  var ov=document.getElementById('shopUpdateOv'); if(ov) ov.classList.remove('show');
+}
+function goShopFromUpdate(){ closeShopUpdate(); window.open('https://banhyunky.github.io/chungho/','_blank'); }
+(function(){ var _e=enterApp; enterApp=function(u){ _e(u); setTimeout(showShopUpdate,600); }; })();
+</script>
 </body>
 </html>
