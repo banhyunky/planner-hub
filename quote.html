@@ -143,7 +143,7 @@ body{background:#F2F4F6;color:#191F28}
       <div class="form-group" style="grid-column:1/-1">
         <label>담당자 이름 · 직함</label>
         <div style="display:flex;gap:6px">
-          <input type="text" id="qPlannerName" placeholder="담당자 이름" value="" style="flex:1;min-width:0">
+          <input type="text" id="qPlannerName" placeholder="반현기" value="" style="flex:1;min-width:0">
           <select id="qPlannerRole" style="width:auto;flex-shrink:0;padding:13px 6px" onchange="try{localStorage.setItem('quoteRole',this.value)}catch(e){}">
             <option>플래너</option><option>팀장</option><option>지사장</option>
           </select>
@@ -151,7 +151,7 @@ body{background:#F2F4F6;color:#191F28}
       </div>
       <div class="form-group" style="grid-column:1/-1">
         <label>담당자 연락처</label>
-        <input type="tel" id="qPlannerPhone" placeholder="010-0000-0000" value="">
+        <input type="tel" id="qPlannerPhone" placeholder="010-3041-3282" value="">
       </div>
     </div>
     <div class="form-group" id="emailRow" style="display:none">
@@ -381,10 +381,11 @@ function renderProductSearch(normals, promos) {
 
 function fmt(v) { var n = Math.round(parseFloat(v)); return isNaN(n) ? '-' : n.toLocaleString('ko-KR'); }
 function getRental(raw, isPromo) {
-  if (!raw) return null;
-  var v = parseFloat(String(raw).split('-')[0]);
+  if (raw === null || raw === undefined) return null;
+  var v = parseFloat(String(raw).split('-')[0].replace(/[^0-9.]/g, ''));
   if (isNaN(v)) return null;
-  return isPromo ? Math.round(v) : Math.round(v * 1000);
+  // 허브 본체 getRentalNum과 동일: 1000 미만(39.9)이면 ×1000, 1000 이상(39900)이면 원 단위 그대로
+  return v < 1000 ? Math.round(v * 1000) : Math.round(v);
 }
 function getFeeHtml(rule, isPromo) {
   var raw = rule.rental && rule.rental.length ? rule.rental[0] : null;
@@ -588,6 +589,8 @@ function collectQuoteData() {
   var customer = document.getElementById('qCustomer').value.trim() || '고객님';
   var plannerName  = document.getElementById('qPlannerName').value.trim();
   var plannerPhone = document.getElementById('qPlannerPhone').value.trim();
+  if (!plannerName) plannerName = document.getElementById('qPlannerName').placeholder;
+  if (!plannerPhone) plannerPhone = document.getElementById('qPlannerPhone').placeholder;
   return {
     type:         quoteType,
     customer:     customer,
