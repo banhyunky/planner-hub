@@ -48,6 +48,11 @@ h2{font-size:1rem;margin-bottom:8px}
 .case .row div label{font-size:11px;color:#6B7684;font-weight:700;display:block}
 .case .row input{width:100%}
 .fail td input{width:100%}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px}
+.stat{background:#F9FAFB;border:1px solid #EEF0F3;border-radius:10px;padding:8px 6px;text-align:center}
+.stat b{display:block;font-size:1.35rem;color:#191F28}
+.stat span{font-size:11.5px;color:#6B7684;font-weight:700}
+@media(max-width:560px){.stats{grid-template-columns:repeat(3,1fr)}}
 #rpt{display:none}
 .embed .topbar{display:none}
 </style>
@@ -73,6 +78,7 @@ h2{font-size:1rem;margin-bottom:8px}
   </div>
 
   <div class="card" id="listCard" style="display:none">
+    <div class="stats" id="stats"></div>
     <div class="ctl" style="justify-content:space-between;margin-bottom:8px">
       <div class="ctl">
         <button class="btn grn" id="saveBtn" onclick="saveDirty()">변경분 저장</button>
@@ -164,7 +170,20 @@ function loadCases(){
   }).catch(function(e){$('msg').textContent=e.message;});
 }
 
+function calcStats(){
+  var a=0,b=0,sp=0,nw=0;
+  G.cases.forEach(function(c){
+    var r=parseInt(String(c.round||'').replace(/[^0-9]/g,''),10);
+    if(/^\d+$/.test(String(c.round||'').trim())){if(r>=54&&r<=59)a++;if(r>=54&&r<=60)b++;}
+    if(/^SP/i.test(String(c.rule||'').trim()))sp++;
+    if(c.reason==='신규추가')nw++;
+  });
+  var it=[['전체',G.cases.length],['회차 54~59',a],['회차 54~60',b],['SP규정',sp],['신규',nw]];
+  $('stats').innerHTML=it.map(function(x){return'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>';}).join('');
+}
+
 function render(){
+  calcStats();
   var only=$('onlyBlank').checked,h='';
   G.cases.forEach(function(c,i){
     if(only&&c.reason)return;
@@ -187,6 +206,7 @@ $('tb').addEventListener('change',function(e){
   var v=el.value.trim();
   if(f==='prev_no'){v=normNo(v);el.value=v;}
   c[f]=v;G.dirty[c.contract_no]=1;tr.classList.add('dirty');
+  if(f==='round'||f==='reason')calcStats();
 });
 $('tb').addEventListener('paste',function(e){
   var el=e.target;if(!el||el.dataset.f!=='prev_no')return;
