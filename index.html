@@ -525,6 +525,7 @@ h1{text-align:center;font-size:1.4rem;color:#1e3a8a;margin-bottom:18px}
       <div class="ph-card ph-list">
         <button class="ph-row ph-prospect" onclick="openProspectApp()"><div class="ph-dot red"><svg class="ph-i"><use href="#ph-user-check"/></svg></div><div class="ph-txt"><b>가망고객</b><span class="ph-badge">임박</span><em>만기 다가오는 내 고객</em></div><div class="ph-chev"><svg class="ph-i"><use href="#ph-chev"/></svg></div></button>
         <button class="ph-row" onclick="showPage('promo')"><div class="ph-dot violet"><svg class="ph-i"><use href="#ph-gift"/></svg></div><div class="ph-txt"><b>이달의 프로모션</b><em>할인 렌탈료 &amp; 제휴카드 혜택</em></div><div class="ph-chev"><svg class="ph-i"><use href="#ph-chev"/></svg></div></button>
+        <button class="ph-row" onclick="openIntakeApp()"><div class="ph-dot blue"><svg class="ph-i"><use href="#ph-chart"/></svg></div><div class="ph-txt"><b>매출접수하기 <span style="font-size:.75em;color:#8B95A1;font-weight:600">(테스트중)</span></b><em>카톡 캡처로 접수카드 만들기</em></div><div class="ph-chev"><svg class="ph-i"><use href="#ph-chev"/></svg></div></button>
         <button class="ph-row ph-status" onclick="openStatusApp()"><div class="ph-dot blue"><svg class="ph-i"><use href="#ph-chart"/></svg></div><div class="ph-txt"><b>내실적현황</b><em>이번달 실적 &amp; 예상수수료</em></div><div class="ph-chev"><svg class="ph-i"><use href="#ph-chev"/></svg></div></button>
         <button class="ph-row ph-trend" onclick="openTrendApp()"><div class="ph-dot green"><svg class="ph-i"><use href="#ph-trend"/></svg></div><div class="ph-txt"><b>지사매출실적</b><em>실적 입력 &amp; 수수료 현황</em></div><div class="ph-chev"><svg class="ph-i"><use href="#ph-chev"/></svg></div></button>
       </div>
@@ -1139,6 +1140,12 @@ function openStatusApp() {
   if (!currentUser) { alert('로그인이 필요합니다'); return; }
   if (!_hasBranchData()) { alert('데이터가 없습니다'); return; }
   location.href = 'https://banhyunky.github.io/planner-hub/status.html';
+}
+
+function openIntakeApp() {
+  // 매출접수 (2026-12-16, 테스트중): 권한은 서버(intakeMe)가 판단 — 없으면 화면에 "권한이 없습니다"
+  if (!currentUser) { alert('로그인이 필요합니다'); return; }
+  location.href = 'https://banhyunky.github.io/planner-hub/intake.html';
 }
 
 function openTrendApp() {

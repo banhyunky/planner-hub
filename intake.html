@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>매출접수 · 플래너허브</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  :root { --ink:#191F28; --gr:#6B7684; --bg:#F2F4F6; --line:#E5E8EB; --main:#3182F6; --err:#c0392b; --warn:#b7791f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif; background:var(--bg); color:var(--ink); font-size:15px; }
+  .topbar{background:#fff;position:sticky;top:0;z-index:150;padding:12px 14px;border-bottom:1px solid #EEF0F3;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .topbar .logo{font-size:1.05rem;font-weight:700}
+  .topbar .back{background:#F2F4F6;color:#333D4B;border:none;padding:8px 12px;border-radius:8px;font-size:.9rem;font-weight:700;font-family:inherit;cursor:pointer}
+  .tb-right{min-width:58px;font-size:12px;color:var(--gr);text-align:right}
+  .deny{text-align:center;padding:60px 16px;color:var(--gr)} .deny b{display:block;font-size:18px;color:var(--ink);margin-bottom:6px}
+  main { padding:12px; max-width:720px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
+  .box { background:#fff; border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  label { font-size:12px; color:var(--gr); display:flex; flex-direction:column; gap:4px; }
+  input, select, textarea { font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:8px; width:100%; }
+  textarea { min-height:70px; }
+  .row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .row3 { display:grid; grid-template-columns:2fr 1fr 1fr; gap:8px; }
+  button { font:inherit; font-weight:700; border:0; border-radius:10px; padding:11px 14px; cursor:pointer; background:#e5ecee; color:var(--ink); }
+  button.main { background:var(--main); color:#fff; }
+  button.danger { background:#fbe9e7; color:var(--err); }
+  button:disabled { opacity:.5; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { padding:6px 12px; border-radius:99px; background:#fff; border:1px solid var(--line); font-size:13px; cursor:pointer; }
+  .chip.on { background:var(--main); color:#fff; border-color:var(--main); }
+  .item { background:#fff; border-radius:12px; padding:12px 14px; cursor:pointer; display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .st { font-size:12px; font-weight:700; padding:3px 9px; border-radius:99px; background:#e1f0f2; color:#0a5560; white-space:nowrap; }
+  .st.err { background:#fbe9e7; color:var(--err); } .st.warn { background:#fff3d6; color:var(--warn); }
+  .msgs div { font-size:13px; padding:6px 9px; border-radius:6px; margin-top:4px; }
+  .e { background:#fbe9e7; color:var(--err); } .w { background:#fff8e6; color:#7a5200; }
+  .flag input { border-color:var(--warn); background:#fffbf0; }
+  .sub { font-size:12px; color:var(--gr); }
+  .banner { background:#fff3d6; color:#7a5200; border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  details pre { white-space:pre-wrap; font-size:12px; background:#f7f9fa; padding:8px; border-radius:6px; }
+  .itembox { border:1px solid var(--line); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px; }
+  .hidden { display:none !important; }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1d2a30; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; max-width:90%; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <button class="back" onclick="location.href='./'">‹ 홈</button>
+  <div class="logo">매출접수 <span style="font-size:12px;color:#6B7684;font-weight:600">(테스트중)</span></div>
+  <div class="tb-right" id="who"></div>
+</div>
+<div id="deny" class="deny hidden"><b>권한이 없습니다</b><span id="denyMsg"></span></div>
+<main id="app">
+  <div id="runner" class="banner hidden"></div>
+
+  <div id="upload" class="box">
+    <b>새 접수 올리기</b>
+    <div class="row" id="sellerRow">
+      <label>판매인<input id="sellerName" list="sellerList" oninput="fillEmp()"></label>
+      <label>사번<input id="sellerEmp" inputmode="numeric"></label>
+    </div>
+    <datalist id="sellerList"></datalist>
+    <label>카톡 캡처·사진 (여러 장 가능)<input id="files" type="file" accept="image/*" multiple></label>
+    <button class="main" id="upBtn" onclick="upload()">카드 만들기</button>
+  </div>
+
+  <div class="chips" id="filters"></div>
+  <div id="list" style="display:flex;flex-direction:column;gap:8px"></div>
+
+  <div id="editor" class="box hidden"></div>
+</main>
+<script>
+const ST = { REVIEW:'검토대기', APPROVED:'승인', RUNNING:'접수중', SAVED_PKG:'패키지대기', DONE:'완료',
+             HOLD:'보류', REJECT:'반려', ERROR:'오류', DRYRUN:'입력확인대기' };
+const FILTERS = [
+  ['검토', [ST.REVIEW, ST.HOLD]],
+  ['진행', [ST.APPROVED, ST.RUNNING, ST.DRYRUN, ST.SAVED_PKG, ST.ERROR]],
+  ['완료', [ST.DONE, ST.REJECT]],
+  ['전체', null]
+];
+// 로그인 정보는 허브(index.html)가 이 기기에 저장해 둔 것을 그대로 씀. 없으면 허브로
+var API_URL = 'https://script.google.com/macros/s/AKfycbzlo001BPiVHJIUFNqI3CsPZZIVJo7DJxbW85BB5XNIWpVqiVJNnmShK_Gou0mGm2Pf/exec';
+var CRED = null;
+(function () {
+  var u = null, dk = '';
+  try { u = JSON.parse(localStorage.getItem('rentalUser') || 'null'); dk = localStorage.getItem('rentalDeviceKey') || ''; } catch (e) {}
+  if (!u || !u.sessionToken) { location.replace('./'); return; }
+  CRED = { name: u.name || '', phone: u.phone || '', token: u.sessionToken, dk: dk };
+})();
+let me = null, filterIdx = 0, sellers = [], cards = [], cur = null;
+const isAdmin = () => me && me.role === 'admin';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); }
+// 서버 호출: 렌탈수수료 배포 doPost. 첫 인자는 항상 로그인 정보(cred)
+function call(fn, ...args) {
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: [CRED, ...args], cred: CRED }) })
+    .then(r => r.json())
+    .catch(() => { throw new Error('인터넷 연결을 확인하고 다시 시도해 주세요.'); })
+    .then(d => { if (!d.ok) throw new Error(d.error || '오류'); return d.result; })
+    .catch(e => { toast(e.message || e); throw e; });
+}
+
+async function boot() {
+  try { me = await call('intakeMe'); }
+  catch (e) {
+    $('app').classList.add('hidden');
+    $('deny').classList.remove('hidden');
+    $('denyMsg').textContent = e.message || '권한이 없습니다.';
+    return;
+  }
+  $('who').textContent = me.name + (isAdmin() ? ' · 관리자' : '');
+  if (!isAdmin()) { $('sellerRow').classList.add('hidden'); }
+  else call('intakeSellers').then(s => { sellers = s; $('sellerList').innerHTML = s.map(x => `<option value="${esc(x.name)}">`).join(''); }).catch(() => {});
+  init();
+}
+
+function init() {
+  $('filters').innerHTML = FILTERS.map((f, i) => `<span class="chip ${i === filterIdx ? 'on' : ''}" onclick="setFilter(${i})">${f[0]}</span>`).join('');
+  loadRunner(); loadList();
+}
+function setFilter(i) { filterIdx = i; init(); }
+function fillEmp() { const s = sellers.find(x => x.name === $('sellerName').value); if (s) $('sellerEmp').value = s.empNo; }
+
+async function loadRunner() {
+  const r = await call('intakeRunnerState');
+  const b = $('runner');
+  if (!r.paused) { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+  b.innerHTML = `<span>러너 일시정지: ${esc(r.pauseReason)}<br><span class="sub">마지막 신호 ${esc(r.lastBeat)}</span></span>
+    ${isAdmin() ? '<button onclick="resume()">재개</button>' : ''}`;
+}
+async function resume() { await call('intakeResume'); toast('재개했습니다'); loadRunner(); }
+
+async function loadList() {
+  cards = await call('intakeList', FILTERS[filterIdx][1]);
+  $('list').innerHTML = cards.length ? cards.map((c, i) => {
+    const d = c.card || {}, cu = d.customer || {}, it = (d.items || [])[0] || {};
+    const cls = c.errors.length ? 'err' : (c.warnings.length ? 'warn' : '');
+    return `<div class="item" onclick="openCard(${i})">
+      <div><b>${esc(cu.name || '(고객명 없음)')}</b> <span class="sub">${esc(c.seller_name)} · ${esc(c.id)}</span><br>
+      <span class="sub">${esc(it.productName)} ${esc(it.rule)} ${it.monthlyFee ? Number(it.monthlyFee).toLocaleString() + '원' : ''}${(d.items || []).length > 1 ? ' 외 ' + (d.items.length - 1) : ''}</span></div>
+      <span class="st ${cls}">${esc(c.status)}</span></div>`;
+  }).join('') : '<div class="sub" style="text-align:center;padding:12px">카드 없음</div>';
+}
+
+function resizeToB64(file) {
+  return new Promise(res => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas'); cv.width = img.width * k; cv.height = img.height * k;
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      res({ name: file.name, mime: 'image/jpeg', base64: cv.toDataURL('image/jpeg', 0.9).split(',')[1] });
+    };
+    img.src = url;
+  });
+}
+
+async function upload() {
+  const files = [...$('files').files];
+  if (isAdmin() && (!$('sellerName').value || !$('sellerEmp').value)) return toast('판매인과 사번을 넣어 주세요');
+  if (!files.length) return toast('캡처를 골라 주세요');
+  $('upBtn').disabled = true; $('upBtn').textContent = '읽는 중… (20~40초)';
+  try {
+    const images = await Promise.all(files.map(resizeToB64));
+    const c = await call('intakeUpload', { sellerName: $('sellerName').value.trim(), sellerEmpNo: $('sellerEmp').value.trim(), images });
+    $('files').value = '';
+    filterIdx = 0; init();
+    showEditor(c);
+  } finally { $('upBtn').disabled = false; $('upBtn').textContent = '카드 만들기'; }
+}
+
+function openCard(i) { showEditor(cards[i]); }
+
+const F = (label, path, val, flagged, type) =>
+  `<label class="${flagged ? 'flag' : ''}">${label}<input data-p="${path}" value="${esc(val)}" ${type ? `type="${type}"` : ''}></label>`;
+
+function showEditor(c) {
+  cur = c;
+  const d = c.card || { customer:{}, items:[], payment:{}, install:{} };
+  // 플래그 경로 정규화: items[0].rule → items.0.rule / items → 상품 전체
+  const fl = (d.flags || []).map(f => String(f.field || '').replace(/\[(\d+)\]/g, '.$1').trim()).filter(Boolean);
+  const isF = p => fl.some(f => p.indexOf(f) === 0 || f.indexOf(p) === 0);
+  const editable = isAdmin() && [ST.REVIEW, ST.HOLD, ST.ERROR].includes(c.status);
+  const cu = d.customer || {}, pay = d.payment || {}, ins = d.install || {};
+  const items = (d.items && d.items.length ? d.items : [{}]).map((it, i) => `
+    <div class="itembox"><b class="sub">상품 ${i + 1}</b>
+      ${F('상품명', `items.${i}.productName`, it.productName, isF(`items.${i}.productName`))}
+      <div class="row3">
+        ${F('규정 (예: S(72-0))', `items.${i}.rule`, it.rule, isF(`items.${i}.rule`))}
+        ${F('월 렌탈료', `items.${i}.monthlyFee`, it.monthlyFee, isF(`items.${i}.monthlyFee`), 'number')}
+        ${F('색상', `items.${i}.color`, it.color, false)}
+      </div>
+      ${F('방문주기(개월)', `items.${i}.visitCycleMonths`, it.visitCycleMonths == null ? '' : it.visitCycleMonths, false, 'number')}
+    </div>`).join('');
+  const res = c.result ? `<details open><summary>러너 결과</summary><pre>${esc(JSON.stringify(c.result, null, 2))}</pre></details>` : '';
+  $('editor').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(c.id)}</b><span class="st">${esc(c.status)}</span></div>
+    <div class="msgs">${c.errors.map(e => `<div class="e">✕ ${esc(e)}</div>`).join('')}
+      ${c.warnings.map((w, i) => `<div class="w"><label style="flex-direction:row;align-items:center;gap:6px;color:inherit"><input type="checkbox" class="ack" style="width:auto"> ${esc(w)}</label></div>`).join('')}</div>
+    <div class="row">${F('판매인', 'seller.name', c.seller_name)}${F('사번', 'seller.empNo', c.seller_empno)}</div>
+    <div class="row">
+      <label>고객 구분<select data-p="customer.type"><option ${cu.type === '기존' ? 'selected' : ''}>기존</option><option ${cu.type === '신규' ? 'selected' : ''}>신규</option></select></label>
+      ${F('기존 계약번호', 'customer.refContractNo', cu.refContractNo, isF('customer.refContractNo'))}
+    </div>
+    <div class="row">${F('고객명(명의자)', 'customer.name', cu.name, isF('customer.name'))}${F('휴대폰', 'customer.mobile', cu.mobile, isF('customer.mobile'))}</div>
+    ${F('주소', 'customer.address', cu.address, isF('customer.address'))}
+    ${items}
+    <button onclick="addItem()" ${editable ? '' : 'disabled'}>+ 상품 추가 (같은 집 두 대 이상)</button>
+    <div class="row">${F('예금주', 'payment.holder', pay.holder, isF('payment.holder'))}${F('계좌 복사할 계약번호', 'payment.copyFromContract', pay.copyFromContract, false)}</div>
+    <div class="row">${F('은행', 'payment.bank', pay.bank)}${F('계좌번호', 'payment.account', pay.account)}</div>
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" data-p="payment.holderDiffers" ${pay.holderDiffers ? 'checked' : ''} style="width:auto"> 명의자와 예금주가 다름</label>
+    <div class="row">${F('설치 희망', 'install.preferred', ins.preferred, isF('install'))}${F('층수', 'install.floor', ins.floor)}</div>
+    <label>특이사항 (EAS에 그대로 들어감)<textarea data-p="memo">${esc(d.memo)}</textarea></label>
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" data-p="needsPackage" ${d.needsPackage ? 'checked' : ''} style="width:auto"> 패키지 묶기 필요 (저장 후 멈춤)</label>
+    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" data-p="holdRequested" ${d.holdRequested ? 'checked' : ''} style="width:auto"> 보류 요청 있음</label>
+    <details><summary class="sub">카톡 전사 원문 / 캡처</summary><pre>${esc(c.transcript)}</pre>
+      ${String(c.image_ids || '').split(',').filter(Boolean).map((id, i) => `<a href="https://drive.google.com/file/d/${id}/view" target="_blank">캡처 ${i + 1}</a>`).join(' · ')}</details>
+    ${res}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      ${editable ? `<button onclick="save()">저장·재검증</button><button class="main" onclick="approve()">승인</button>
+        <button onclick="setStatus('${ST.HOLD}')">보류</button><button class="danger" onclick="setStatus('${ST.REJECT}')">반려</button>` : ''}
+      ${isAdmin() && [ST.DRYRUN, ST.SAVED_PKG].includes(c.status) ? `<button class="main" onclick="setStatus('${ST.DONE}')">완료 처리</button>` : ''}
+      ${isAdmin() && [ST.DRYRUN, ST.ERROR].includes(c.status) ? `<button onclick="setStatus('${ST.REVIEW}')">다시 검토</button>` : ''}
+      <button onclick="$('editor').classList.add('hidden')">닫기</button>
+    </div>`;
+  if (!editable) $('editor').querySelectorAll('[data-p]').forEach(el => el.disabled = true);
+  $('editor').classList.remove('hidden');
+  $('editor').scrollIntoView({ behavior: 'smooth' });
+}
+
+function collect() {
+  const d = JSON.parse(JSON.stringify(cur.card || {}));
+  d.customer = d.customer || {}; d.payment = d.payment || {}; d.install = d.install || {}; d.items = d.items || [];
+  const seller = {};
+  $('editor').querySelectorAll('[data-p]').forEach(el => {
+    const path = el.dataset.p.split('.');
+    let v = el.type === 'checkbox' ? el.checked : el.value.trim();
+    if (el.type === 'number') v = v === '' ? null : Number(v);
+    let o = path[0] === 'seller' ? seller : d;
+    if (path[0] === 'seller') path.shift();
+    for (let i = 0; i < path.length - 1; i++) {
+      const k = /^\d+$/.test(path[i]) ? Number(path[i]) : path[i];
+      if (o[k] == null) o[k] = /^\d+$/.test(path[i + 1]) ? [] : {};
+      o = o[k];
+    }
+    o[path[path.length - 1]] = v;
+  });
+  d.items = d.items.filter(it => it && (it.productName || it.rule || it.monthlyFee));
+  return { d, seller };
+}
+function addItem() { const { d } = collect(); d.items.push({}); cur.card = d; showEditor(cur); }
+
+async function save() {
+  const { d, seller } = collect();
+  const c = await call('intakeSave', cur.id, d, seller.name, seller.empNo);
+  toast(c.errors.length ? '오류 ' + c.errors.length + '건 남음' : '저장됨'); showEditor(c); loadList();
+}
+async function approve() {
+  const { d, seller } = collect();
+  const c = await call('intakeSave', cur.id, d, seller.name, seller.empNo);
+  if (c.errors.length) { showEditor(c); return toast('오류를 먼저 고쳐 주세요'); }
+  const acks = [...document.querySelectorAll('.ack')];
+  if (c.warnings.length && (acks.length !== c.warnings.length || acks.some(a => !a.checked))) {
+    showEditor(c); return toast('노란 확인 항목을 모두 체크해 주세요');
+  }
+  await call('intakeApprove', cur.id, true);
+  toast('승인됨 — 전용 PC가 곧 접수합니다'); $('editor').classList.add('hidden'); loadList();
+}
+async function setStatus(s) {
+  const c = await call('intakeSetStatus', cur.id, s);
+  toast(s); showEditor(c); loadList();
+}
+
+if (CRED) boot();
+</script>
+</body>
+</html>
