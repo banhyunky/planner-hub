@@ -828,7 +828,16 @@ function flyOrg(){
 // 대전이 아닌 지사 — 앞에 '대전'을 안 붙임 (명함 데이터 NO_DAEJEON과 같이 고칠 것)
 var FLY_NO_DAEJEON = ['세종'];
 var FLY_W = 794, FLY_FOOT = 128;
-var FLY_LIST = []; // 새 전단지 준비 중 (2026-12-16 11월 전단지 제거, 새 전단으로 교체 예정)
+var FLY_LIST = [
+  { file:'2026-12_water.jpg', label:'정수기 교체', title:'정수기교체', srcW:1588, cropH:2228, scale:2,
+    f:{ bg:'#e7f3f3', pill:'#48a2ab', pillText:'#ffffff', name:'#123c40', ph:'#9db8ba', phone:'#123c40', phPhone:'#9db8ba', org:'#5b7a7d' } },
+  { file:'2026-12_air-bidet.jpg', label:'공기청정기·비데', title:'공기청정기비데', srcW:1588, cropH:2228, scale:2,
+    f:{ bg:'#e7f3f3', pill:'#48a2ab', pillText:'#ffffff', name:'#123c40', ph:'#9db8ba', phone:'#123c40', phPhone:'#9db8ba', org:'#5b7a7d' } },
+  { file:'2026-12_switch-desk.jpg', label:'데스크형 Switch', title:'데스크형Switch', srcW:1588, cropH:2228, scale:2,
+    f:{ bg:'#ffffff', pill:'#111111', pillText:'#ffffff', name:'#111111', ph:'#bbbbbb', phone:'#111111', phPhone:'#bbbbbb', org:'#777777' } },
+  { file:'2026-12_switch-stand.jpg', label:'스탠드형 Switch', title:'스탠드형Switch', srcW:1588, cropH:2228, scale:2,
+    f:{ bg:'#ffffff', pill:'#111111', pillText:'#ffffff', name:'#111111', ph:'#bbbbbb', phone:'#111111', phPhone:'#bbbbbb', org:'#777777' } }
+]; // 2026-12 전단지 4장 (2026-12-17 등록)
 var flyCur = 0, flyRole = '플래너', flyImgs = {};
 
 function flyEl(id){ return document.getElementById(id); }
