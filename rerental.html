@@ -101,7 +101,7 @@ h2{font-size:1rem;margin-bottom:8px}
     <h2>주간 미팅 일지</h2>
     <div class="grid2" id="hdr"></div>
     <h2 style="margin-top:14px">1. 우수 판매 사례 (재렌탈+추가제품 / 재렌탈)</h2>
-    <div class="note" style="margin:0 0 6px">매변사유가 정해진 건(신규추가 제외)을 고객별로 묶어 자동으로 만들었습니다. 문구는 직접 고칠 수 있고 [저장]을 누르면 다음에도 유지됩니다.</div>
+    <div class="note" style="margin:0 0 6px">매변사유가 정해진 건(신규추가 제외)을 고객별로 묶어 자동으로 만들었습니다. 문구와 매출일자/설치예정은 직접 고칠 수 있고 [문구 저장]을 누르면 다음에도 유지됩니다.</div>
     <div id="cases"></div>
     <h2 style="margin-top:14px">2. 실패 사례 (재렌탈 실패)</h2>
     <div class="tbl-wrap" style="max-height:none"><table class="fail" style="min-width:900px"><thead><tr><th>계약번호</th><th>고객명</th><th>현재사용제품</th><th>권유제품</th><th>컨택방법</th><th>상담내용</th><th>실패사유</th></tr></thead><tbody id="fails"></tbody></table></div>
@@ -223,7 +223,7 @@ $('tb').addEventListener('paste',function(e){
   toast(parts.length+'칸 붙여넣었어요 (저장 눌러야 반영돼요)');
 });
 
-function payload(c){return{contract_no:c.contract_no,prev_no:c.prev_no,round:c.round,reason:c.reason,prev_product:c.prev_product,short_name:c.short_name||'',summary:c.summary||''};}
+function payload(c){return{contract_no:c.contract_no,prev_no:c.prev_no,round:c.round,reason:c.reason,prev_product:c.prev_product,short_name:c.short_name||'',summary:c.summary||'',date_note:c.date_note||''};}
 function saveDirty(){
   var items=G.cases.filter(function(c){return G.dirty[c.contract_no];}).map(payload);
   if(!items.length){toast('저장할 변경이 없어요');return;}
@@ -308,6 +308,7 @@ function openReport(){
   REP.groups.forEach(function(g,i){
     var a=autoSummary(g);var saved=g.rows.map(function(c){return c.summary;}).filter(Boolean)[0];
     g.text=saved||a.text;g.main=a.main;g.extra=a.extra;
+    g.dateText=g.rows.map(function(c){return c.date_note;}).filter(Boolean)[0]||dateLabel(g);
     var prevs=g.rows.map(function(c){return c.prev_no;}).filter(function(x,j,arr){return x&&arr.indexOf(x)===j;});
     var prod=g.rows.map(function(c){return c.prev_product;}).filter(function(x,j,arr){return x&&arr.indexOf(x)===j;});
     var miss=!prevs.length||!prod.length;
@@ -315,7 +316,7 @@ function openReport(){
     h+='<div class="case"><div class="hd"><span>'+(i+1)+'. '+esc(g.customer)+' <span class="tag">'+esc(g.rows[0].reason)+'</span>'+(miss?' <span class="tag" style="background:#FFEBEE;color:#D32F2F">기존계약번호/제품 비어 있음</span>':'')+'</span>'
       +'<span><button class="cp" onclick="resetText('+i+')">자동문구로 되돌리기</button></span></div>'
       +'<div class="row"><div><label>기존계약번호</label><input readonly value="'+esc(prevs.join(' / '))+'"></div><div><label>신규계약번호</label><input readonly value="'+esc(g.rows.map(function(c){return c.contract_no;}).join(' / '))+'"></div>'
-      +'<div><label>기존제품명</label><input readonly value="'+esc(prod.join('/'))+'"></div><div><label>매출일자/설치예정</label><input readonly value="'+esc(dateLabel(g))+'"></div></div>'
+      +'<div><label>기존제품명</label><input readonly value="'+esc(prod.join('/'))+'"></div><div><label>매출일자/설치예정</label><input id="dt'+i+'" value="'+esc(g.dateText)+'" placeholder="예: 2026-12-18 / 설치예정 12.20"></div></div>'
       +'<textarea id="tx'+i+'">'+esc(g.text)+'</textarea></div>';
   });
   $('cases').innerHTML=h||'<div class="note">매변사유가 정해진 건이 없습니다. 목록에서 매변사유를 먼저 골라 주세요.</div>';
@@ -323,10 +324,17 @@ function openReport(){
   $('rpt').style.display='block';$('rpt').scrollIntoView({behavior:'smooth'});
 }
 function resetText(i){var g=REP.groups[i];$('tx'+i).value=autoSummary(g).text;}
+// 전산 엑셀의 빈 날짜('____-__-__')는 날짜로 보지 않음
+function vd(s){s=String(s||'');return /^\d{4}-\d{2}-\d{2}$/.test(s)?s:'';}
+// 엑셀 날짜 칸용 — 엑셀은 UTC로 저장하므로 한국시간 자정으로 만들면 하루 전날이 됨
+function xd(s){var a=s.split('-');return new Date(Date.UTC(+a[0],+a[1]-1,+a[2]));}
+// 매출일자 = 배달예정일 우선 → 없으면 매출일자 → 설치일
 function dateLabel(g){
-  var sd=g.rows.map(function(c){return c.sales_date;}).filter(Boolean).sort().pop();
+  var dp=g.rows.map(function(c){return vd(c.delivery_planned);}).filter(Boolean).sort().pop();
+  if(dp)return dp;
+  var sd=g.rows.map(function(c){return vd(c.sales_date);}).filter(Boolean).sort().pop();
   if(sd)return sd;
-  var pd=g.rows.map(function(c){return c.install_date||c.delivery_planned;}).filter(Boolean).sort().pop();
+  var pd=g.rows.map(function(c){return vd(c.install_date);}).filter(Boolean).sort().pop();
   return pd?'설치예정 '+md(pd):'설치예정';
 }
 function addFail(){
@@ -334,10 +342,10 @@ function addFail(){
   tr.innerHTML=[0,1,2,3,4,5,6].map(function(){return'<td><input></td>';}).join('');
   $('fails').appendChild(tr);
 }
-function collectText(){REP.groups.forEach(function(g,i){var el=$('tx'+i);if(el)g.text=el.value;});}
+function collectText(){REP.groups.forEach(function(g,i){var el=$('tx'+i);if(el)g.text=el.value;var d=$('dt'+i);if(d)g.dateText=d.value.trim();});}
 function saveSummaries(){
   collectText();
-  var items=[];REP.groups.forEach(function(g){g.rows.forEach(function(c,j){c.summary=(j===0)?g.text:c.summary;if(j===0)items.push(payload(c));});});
+  var items=[];REP.groups.forEach(function(g){g.rows.forEach(function(c,j){if(j===0){c.summary=g.text;c.date_note=(g.dateText===dateLabel(g))?'':g.dateText;items.push(payload(c));}});});
   api('saveRerentalManual',null,G.team,items).then(function(r){toast('문구 저장 '+r.saved+'건');}).catch(function(e){toast(e.message);});
 }
 function hdrVals(){var v=[];for(var i=0;i<8;i++)v.push($('h'+i).value);REP.hdr={hq:v[0],br:v[1],pos:v[2],name:v[3],date:v[4],time:v[5],att:v[6],abs:v[7]};return v;}
@@ -345,7 +353,7 @@ function copyReport(){
   collectText();var rows=['No.\t기존계약번호\t고객명\t기존제품명\t사례 요약 및 성공 요인','\t신규계약번호(추가포함)\t매출일자\t재렌탈/추가제품\t'];
   REP.groups.forEach(function(g,i){
     rows.push((i+1)+'\t'+g.prevs.join(' / ')+'\t'+g.customer+'\t'+g.prod.join('/')+'\t"'+g.text.replace(/"/g,'""')+'"');
-    rows.push('\t'+g.rows.map(function(c){return c.contract_no;}).join(' / ')+'\t'+dateLabel(g)+'\t'+g.main+'/'+g.extra+'\t');
+    rows.push('\t'+g.rows.map(function(c){return c.contract_no;}).join(' / ')+'\t'+g.dateText+'\t'+g.main+'/'+g.extra+'\t');
   });
   copyText(rows.join('\n'));
 }
@@ -367,7 +375,7 @@ function downloadReport(){
   ws.getRow(1).height=20.25;put('B1:O1','주간 미팅 일지',{sz:16,b:true,border:false,fill:'FFD8E4BC'});
   [3,4,5].forEach(function(r){ws.getRow(r).height=21.95;});
   put('B3:D3','본부명',{sz:9,b:true});put('E3:F3',hv[0],{sz:9});put('G3','지사명',{sz:9,b:true});put('H3:I3',hv[1],{sz:9,b:true});put('J3','직급',{sz:9,b:true});put('K3:L3',hv[2],{sz:9,b:true});put('M3','작성자',{sz:9,b:true});put('N3:O3',hv[3],{sz:9,b:true});
-  var dt=hv[4]?new Date(hv[4]+'T00:00:00'):null;
+  var dt=vd(hv[4])?xd(hv[4]):(hv[4]||null);
   put('B4:D4','회의 일자',{sz:9,b:true});put('E4:F4',dt,{sz:9,nf:'yyyy-mm-dd'});put('G4','회의 시간',{sz:9,b:true});put('H4:I4',hv[5],{sz:9,b:true});put('J4:K4','참석 인원 (총원)',{sz:9,b:true});put('L4:M4',hv[6],{sz:9});put('N4:O4','',{sz:9});
   put('B5:D5','불참자(사유)',{sz:9,b:true});put('E5:O5',hv[7],{sz:9,h:'left'});
   ws.getRow(7).height=21;put('B7:O7','1. 우수 판매 사례 (재렌탈+추가제품 / 재렌탈)',{sz:10,b:true,h:'left',border:false});
@@ -380,9 +388,9 @@ function downloadReport(){
     put('B'+r+':B'+(r+1),i+1,{b:true});
     put('C'+r+':F'+r,g?g.prevs.join(' / '):'',{nf:'@'});put('G'+r,g?g.customer:'');put('H'+r+':I'+r,g?g.prod.join('/'):'');
     put('J'+r+':O'+(r+1),g?g.text:'');
-    var sd=g?g.rows.map(function(c){return c.sales_date;}).filter(Boolean).sort().pop():'';
+    var dtx=g?(g.dateText||''):'',sd=vd(dtx);
     put('C'+(r+1)+':F'+(r+1),g?g.rows.map(function(c){return c.contract_no;}).join(' / '):'',{nf:'@'});
-    put('G'+(r+1),g?(sd?new Date(sd+'T00:00:00'):dateLabel(g)):'',{nf:'mm-dd-yy'});
+    put('G'+(r+1),sd?xd(sd):dtx,sd?{nf:'mm-dd-yy'}:{});
     put('H'+(r+1)+':I'+(r+1),g?g.main+'/'+g.extra:'',{fill:'FFFFFF00'});
     for(var q=2;q<=15;q++){var cc=ws.getCell(r+1,q);cc.border={top:cc.border&&cc.border.top||thin,left:cc.border&&cc.border.left||thin,right:cc.border&&cc.border.right||thin,bottom:{style:'medium'}};}
     ws.getCell(r,2).border={top:thin,left:thin,right:thin,bottom:{style:'medium'}};
