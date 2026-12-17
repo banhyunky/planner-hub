@@ -48,6 +48,7 @@ h2{font-size:1rem;margin-bottom:8px}
 .case .row div label{font-size:11px;color:#6B7684;font-weight:700;display:block}
 .case .row input{width:100%}
 .fail td input{width:100%}
+.pick{margin-top:3px;font-size:11.5px;border:1px solid #F5A623;background:#FFF8EC;border-radius:6px;width:100%;padding:3px}
 .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px}
 .stat{background:#F9FAFB;border:1px solid #EEF0F3;border-radius:10px;padding:8px 6px;text-align:center}
 .stat b{display:block;font-size:1.35rem;color:#191F28}
@@ -82,6 +83,7 @@ h2{font-size:1rem;margin-bottom:8px}
     <div class="ctl" style="justify-content:space-between;margin-bottom:8px">
       <div class="ctl">
         <button class="btn grn" id="saveBtn" onclick="saveDirty()">변경분 저장</button>
+        <button class="btn pri" id="findBtn" onclick="findPrev()">기존계약번호 자동찾기</button>
         <button class="btn" onclick="autoFill()">기존제품·회차 자동채움</button>
         <button class="btn" onclick="copyTsv()">표 복사(엑셀에 붙여넣기)</button>
         <button class="btn" onclick="downloadList()">표 엑셀 저장</button>
@@ -101,11 +103,13 @@ h2{font-size:1rem;margin-bottom:8px}
     <h2>주간 미팅 일지</h2>
     <div class="grid2" id="hdr"></div>
     <h2 style="margin-top:14px">1. 우수 판매 사례 (재렌탈+추가제품 / 재렌탈)</h2>
-    <div class="note" style="margin:0 0 6px">매변사유가 정해진 건(신규추가 제외)을 고객별로 묶어 자동으로 만들었습니다. 문구와 매출일자/설치예정은 직접 고칠 수 있고 [문구 저장]을 누르면 다음에도 유지됩니다.</div>
+    <div class="note" style="margin:0 0 6px">매변사유가 정해진 건(신규추가 제외)을 고객별로 묶어 자동으로 만들었습니다. 기존계약번호가 비어 있으면 가망고객 자료에서 고객명으로 자동으로 찾아 채웁니다. 사례 문구는 실제 데이터(고객 유형·회차·기존→신규 제품)로 뼈대만 써 두니, 실제 상담 내용과 성공 요인을 덧붙이고 [문구 저장]을 누르세요.</div>
     <div id="cases"></div>
     <h2 style="margin-top:14px">2. 실패 사례 (재렌탈 실패)</h2>
     <div class="tbl-wrap" style="max-height:none"><table class="fail" style="min-width:900px"><thead><tr><th>계약번호</th><th>고객명</th><th>현재사용제품</th><th>권유제품</th><th>컨택방법</th><th>상담내용</th><th>실패사유</th></tr></thead><tbody id="fails"></tbody></table></div>
     <button class="btn" style="margin-top:6px" onclick="addFail()">+ 행 추가</button>
+    <button class="btn pri" style="margin-top:6px" onclick="autoFails()">실패 사례 후보 불러오기</button>
+    <div class="note">• 후보는 이번 달 재렌탈 도래 고객 중 최근 매출이 없는 고객입니다. 권유제품·컨택방법·상담내용·실패사유는 실제로 상담한 내용으로 적어 주세요.</div>
     <h2 style="margin-top:14px">3. 현장 의견</h2>
     <textarea id="opinion" style="width:100%;min-height:80px;border:1px solid #D1D6DB;border-radius:8px;padding:8px"></textarea>
     <div class="ctl" style="margin-top:12px">
@@ -192,7 +196,7 @@ function render(){
     h+='<tr class="'+d+sk+'" data-i="'+i+'"><td>'+(i+1)+'</td><td>'+esc(c.receipt_date.slice(5))+'</td><td>'+esc(c.customer)+'</td><td>'+esc(c.planner)+'</td>'
      +'<td title="'+esc(c.product)+'" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c.product)+'</td><td><span class="tag">'+esc(c.rule)+'</span></td>'
      +'<td class="no">'+esc(c.contract_no)+'<button class="cp" onclick="copyText(\''+c.contract_no+'\')">복사</button></td>'
-     +'<td style="min-width:170px"><input data-f="prev_no" value="'+esc(c.prev_no)+'" placeholder="13-0000000-00-00000"></td>'
+     +'<td style="min-width:170px"><input data-f="prev_no" value="'+esc(c.prev_no)+'" placeholder="13-0000000-00-00000">'+pickHtml(c)+'</td>'
      +'<td style="width:64px"><input data-f="round" inputmode="numeric" value="'+esc(c.round)+'"></td>'
      +'<td style="min-width:120px"><select data-f="reason"><option value=""></option>'+G.reasons.map(function(r){return'<option'+(r===c.reason?' selected':'')+'>'+r+'</option>';}).join('')+'</select></td>'
      +'<td style="min-width:120px"><input data-f="prev_product" value="'+esc(c.prev_product)+'"></td>'
@@ -204,6 +208,7 @@ function render(){
 $('tb').addEventListener('change',function(e){
   var el=e.target,tr=el.closest('tr');if(!tr)return;var c=G.cases[tr.dataset.i],f=el.dataset.f;if(!f)return;
   var v=el.value.trim();
+  if(f==='pick'){var k=c._cands&&c._cands[+v];if(!k)return;applyCand(c,k,true);G.dirty[c.contract_no]=1;render();return;}
   if(f==='prev_no'){v=normNo(v);el.value=v;}
   c[f]=v;G.dirty[c.contract_no]=1;tr.classList.add('dirty');
   if(f==='round'||f==='reason')calcStats();
@@ -244,10 +249,68 @@ function autoFill(){
   }).catch(function(e){toast(e.message);});
 }
 
+// ── 기존 계약번호 자동 찾기 (가망고객 자료에서 고객명으로) ──
+function pickHtml(c){
+  if(!c._cands||c._cands.length<2)return'';
+  var cur=c._cands.map(function(k){return k.prev_no;}).indexOf(c.prev_no);
+  return'<select class="pick" data-f="pick" title="다른 후보로 바꾸기">'+(c._sure?'':'<option value="">⚠ 후보 '+c._cands.length+'개 · 확인 필요</option>')
+    +c._cands.map(function(k,i){return'<option value="'+i+'"'+(i===cur&&c._sure?' selected':'')+'>'+esc(k.prev_no+' · '+shortName(k.product)+(k.months?' · '+k.months+'회차':''))+'</option>';}).join('')+'</select>';
+}
+function applyCand(c,k,force){
+  c.prev_no=k.prev_no;
+  if(force||!c.prev_product)c.prev_product=shortName(k.product);
+  if(force||!c.round)c.round=k.months||c.round;
+}
+function findPrev(silent){
+  var need=G.cases.filter(function(c){return !c.prev_no&&c.reason!=='신규추가';});
+  if(!need.length){if(!silent)toast('기존계약번호가 비어 있는 건이 없어요');return Promise.resolve(0);}
+  var b=$('findBtn');if(b)b.disabled=true;
+  return api('suggestPrevContracts',null,need.map(function(c){return{contract_no:c.contract_no,customer:c.customer,product:c.product,planner:c.planner};}))
+  .then(function(r){
+    var ok=0,chk=0,none=0;
+    need.forEach(function(c){var f=r.found[c.contract_no];
+      if(!f){none++;return;}
+      c._cands=f.cands;c._sure=f.sure;applyCand(c,f.cands[0],false);G.dirty[c.contract_no]=1;
+      if(f.sure)ok++;else chk++;});
+    render();
+    if(!silent||ok||chk)toast('자동으로 '+ok+'건 채움'+(chk?', '+chk+'건은 후보 확인 필요(주황 칸)':'')+(none?', '+none+'건 못 찾음':'')+' · 저장을 눌러야 반영돼요');
+    return ok+chk;
+  }).catch(function(e){if(!silent)toast(e.message);return 0;}).then(function(n){if(b)b.disabled=false;return n;});
+}
+
+// ── 사례 문구 뼈대 (실제 데이터만: 고객 유형·회차·기존→신규 제품) ──
+// 상담 내용과 성공 요인은 실제 있었던 일을 플래너·팀장이 직접 적는다.
+function isCorp(n){return /\(주\)|㈜|주식회사|청$|청사|구청|군청|시청|센터|사무소|공사|공단|조합|교회|학교|어린이집|유치원|병원|의원|약국|식당|지사|보건|회사|협회|재단|법인|도서관|면사무소|읍사무소/.test(String(n||''));}
+function caseNarr(g){
+  var m=g.rows[0],corp=isCorp(g.customer);
+  var rd=parseInt(String(m.round||'').replace(/[^0-9]/g,''),10);
+  var old=(g.prod&&g.prod[0])||'';
+  var t=(corp?'기관·사업장 고객':'개인 고객')+(isNaN(rd)?'':', '+rd+'회차')+'. ';
+  t+=(old?old+' → ':'')+g.main+' '+(m.reason||'재렌탈')+'.';
+  if(g.extra&&g.extra!=='없음')t+=' '+g.extra+' 추가 계약.';
+  t+='\n상담 내용·성공 요인: ';
+  return t;
+}
+function stripPlanner(t){return String(t||'').replace(/\n?\(담당 [^)]*\)/g,'').trim();}
+
+// ── 실패 사례 후보 불러오기 (실제 데이터만: 계약번호·고객명·현재 제품) ──
+function autoFails(){
+  api('getFailCandidates',null,G.team,6).then(function(r){
+    if(!r.rows.length){toast('실패 사례 후보가 없어요');return;}
+    $('fails').innerHTML='';
+    r.rows.forEach(function(x){
+      var tr=document.createElement('tr');
+      [x.contract_no,x.customer,shortName(x.product)+(x.months?'('+x.months+')':''),'','','',''].forEach(function(v){var td=document.createElement('td'),i=document.createElement('input');i.value=v;td.appendChild(i);tr.appendChild(td);});
+      $('fails').appendChild(tr);
+    });
+    toast('도래 고객 '+r.rows.length+'명을 불러왔어요. 상담 내용과 실패사유는 실제 상담한 대로 적어 주세요');
+  }).catch(function(e){toast(e.message);});
+}
+
 // ── 제품 약칭 ──
 function shortName(p){
   p=String(p||'');
-  var rules=[[/러블리\s*트리/,'러블리트리'],[/The\s*M/i,'The M'],[/토타/,'토타R'],[/서밋/,'서밋'],[/B\s*-?370/i,'비데B370'],[/B\s*-?360/i,'비데B360'],[/얼음\s*새니타/,'얼음새니타'],[/냉온\s*새니타/,'냉온새니타'],[/옴니\s*플러스/,'옴니플러스']];
+  var rules=[[/러블리\s*트리/,'러블리트리'],[/The\s*M/i,'The M'],[/토타/,'토타R'],[/서밋/,'서밋'],[/B\s*-?370/i,'비데B370'],[/B\s*-?360/i,'비데B360'],[/얼음\s*새니타/,'얼음새니타'],[/냉온\s*새니타/,'냉온새니타'],[/옴니\s*플러스|OMNi\s*Plus/i,'옴니플러스'],[/얼음.*SANITA/i,'얼음새니타'],[/SANITA/i,'냉온새니타'],[/슈퍼\s*아이스트리/,'슈퍼아이스트리'],[/슈퍼\s*플러스/,'슈퍼플러스'],[/슈퍼\s*트리/,'슈퍼트리'],[/아이스트리\s*플리/,'아이스트리플리'],[/뉴\s*아이스트리/,'뉴아이스트리'],[/550\s*P/,'얼음550P'],[/550/,'얼음550'],[/700/,'700'],[/450/,'450'],[/HERO\s*2/i,'히어로2'],[/HERO/i,'히어로'],[/TIDY/i,'타이디'],[/셀프/,'셀프'],[/디지털/,'디지털'],[/B\s*-?350/i,'비데B350'],[/B\s*-?400/i,'비데B400'],[/B\s*-?600/i,'비데B600'],[/B\s*-?700/i,'비데B700'],[/A\s*600/i,'A600'],[/A\s*850/i,'A850'],[/디오/,'디오'],[/듀얼\s*드림/,'듀얼드림'],[/소프닉/,'소프닉']];
   for(var i=0;i<rules.length;i++)if(rules[i][0].test(p))return rules[i][1];
   return p.replace(/^청호\s*/,'').replace(/\(.*?\)/g,'').trim();
 }
@@ -287,18 +350,15 @@ function autoSummary(g){
   var main=news[0],extra='';
   var bi=-1;r.forEach(function(c,i){if(/비데/.test(c.product))bi=i;});
   if(r.length>1){if(bi>0){extra=news[bi];main=news[0];}else if(bi===0){extra=news[0];main=news[1];}else{main=news.join('/');}}
-  var round=m.round?m.round+'회차 ':'',t='';
-  switch(m.reason){
-    case '소유권이전':t=round+'소유권이전 도래 계정 재렌탈 안내 → '+main+' 교체 성공';break;
-    case '스마트중 매변':t='스마트 계약 사용 중 매변 안내 → '+main+' 교체 성공';break;
-    case '일반고객건':t='기존 고객 대상 추가 렌탈 안내('+(m.rule||'')+') → '+main+' 계약';break;
-    default:t=round+'도래 고객 재렌탈 프로모션 안내 → '+main+' 교체 성공';
-  }
-  t+='\n(담당 '+planner+', '+recv+' 접수)';
-  if(m.reason==='재렌탈+추가제품'&&extra)t+='\n재렌탈하면서 '+extra+' 추가 계약(재렌탈+추가제품)';
-  return{text:t,main:main,extra:extra||'없음'};
+  var o={main:main,extra:extra||'없음'};
+  var gg={rows:r,customer:g.customer,main:main,extra:(m.reason==='재렌탈+추가제품'||extra)?(extra||''):'',prod:uniq(r.map(function(c){return c.prev_product;}))};
+  o.text=caseNarr(gg);
+  return o;
 }
 function openReport(){
+  var miss=G.cases.some(function(c){return c.reason&&c.reason!=='신규추가'&&!c.prev_no;});
+  if(miss&&!openReport._tried){openReport._tried=1;findPrev(true).then(function(){openReport();});return;}
+  openReport._tried=0;
   REP.groups=buildGroups();
   var hv=REP.hdr||{};var z=new Date();
   var fields=[['본부명',hv.hq||'전라본부'],['지사명',hv.br||'대전 중구지사'],['직급',hv.pos||'팀장'],['작성자',hv.name||G.who],
@@ -306,7 +366,7 @@ function openReport(){
   $('hdr').innerHTML=fields.map(function(f,i){return'<div><label>'+f[0]+'</label><input id="h'+i+'" value="'+esc(f[1])+'"'+(i===4?' type="date"':'')+'></div>';}).join('');
   var h='';
   REP.groups.forEach(function(g,i){
-    var a=autoSummary(g);var saved=g.rows.map(function(c){return c.summary;}).filter(Boolean)[0];
+    var a=autoSummary(g);var saved=stripPlanner(g.rows.map(function(c){return c.summary;}).filter(Boolean)[0]);
     g.text=saved||a.text;g.main=a.main;g.extra=a.extra;
     g.dateText=g.rows.map(function(c){return c.date_note;}).filter(Boolean)[0]||dateLabel(g);
     var prevs=g.rows.map(function(c){return c.prev_no;}).filter(function(x,j,arr){return x&&arr.indexOf(x)===j;});
@@ -323,6 +383,7 @@ function openReport(){
   if(!$('fails').children.length){for(var k=0;k<6;k++)addFail();}
   $('rpt').style.display='block';$('rpt').scrollIntoView({behavior:'smooth'});
 }
+function uniq(a){return a.filter(function(x,j,arr){return x&&arr.indexOf(x)===j;});}
 function resetText(i){var g=REP.groups[i];$('tx'+i).value=autoSummary(g).text;}
 // 전산 엑셀의 빈 날짜('____-__-__')는 날짜로 보지 않음
 function vd(s){s=String(s||'');return /^\d{4}-\d{2}-\d{2}$/.test(s)?s:'';}
