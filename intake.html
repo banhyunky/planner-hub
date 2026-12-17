@@ -37,6 +37,7 @@
   .sub { font-size:12px; color:var(--gr); }
   .banner { background:#fff3d6; color:#7a5200; border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
   details pre { white-space:pre-wrap; font-size:12px; background:#f7f9fa; padding:8px; border-radius:6px; }
+  .pick { background:#eef6ff; border-radius:8px; padding:8px 10px; font-size:14px; line-height:1.5; }
   .itembox { border:1px solid var(--line); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px; }
   .hidden { display:none !important; }
   .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1d2a30; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; max-width:90%; white-space:pre-wrap; }
@@ -138,8 +139,8 @@ async function loadList() {
     const d = c.card || {}, cu = d.customer || {}, it = (d.items || [])[0] || {};
     const cls = c.errors.length ? 'err' : (c.warnings.length ? 'warn' : '');
     return `<div class="item" onclick="openCard(${i})">
-      <div><b>${esc(cu.name || '(고객명 없음)')}</b> <span class="sub">${esc(c.seller_name)} · ${esc(c.id)}</span><br>
-      <span class="sub">${esc(it.productName)} ${esc(it.rule)} ${it.monthlyFee ? Number(it.monthlyFee).toLocaleString() + '원' : ''}${(d.items || []).length > 1 ? ' 외 ' + (d.items.length - 1) : ''}</span></div>
+      <div><b>${esc(cu.name || cu.refContractNo || '(고객 미확인)')}</b> <span class="sub">${esc(c.seller_name)} · ${esc(c.id)}</span><br>
+      <span class="sub">${esc(it.productCode ? it.productName : (it.plannerText || it.productName))} ${esc(it.rule || '')} ${(it.monthlyFee || it.plannerFee) ? Number(it.monthlyFee || it.plannerFee).toLocaleString() + '원' : ''}${(d.items || []).length > 1 ? ' 외 ' + (d.items.length - 1) : ''}</span></div>
       <span class="st ${cls}">${esc(c.status)}</span></div>`;
   }).join('') : '<div class="sub" style="text-align:center;padding:12px">카드 없음</div>';
 }
@@ -185,33 +186,40 @@ function showEditor(c) {
   const isF = p => fl.some(f => p.indexOf(f) === 0 || f.indexOf(p) === 0);
   const editable = isAdmin() && [ST.REVIEW, ST.HOLD, ST.ERROR].includes(c.status);
   const cu = d.customer || {}, pay = d.payment || {}, ins = d.install || {};
-  const items = (d.items && d.items.length ? d.items : [{}]).map((it, i) => `
-    <div class="itembox"><b class="sub">상품 ${i + 1}</b>
-      ${F('상품명', `items.${i}.productName`, it.productName, isF(`items.${i}.productName`))}
-      <div class="row3">
-        ${F('규정 (예: S(72-0))', `items.${i}.rule`, it.rule, isF(`items.${i}.rule`))}
-        ${F('월 렌탈료', `items.${i}.monthlyFee`, it.monthlyFee, isF(`items.${i}.monthlyFee`), 'number')}
-        ${F('색상', `items.${i}.color`, it.color, false)}
-      </div>
-      ${F('방문주기(개월)', `items.${i}.visitCycleMonths`, it.visitCycleMonths == null ? '' : it.visitCycleMonths, false, 'number')}
-    </div>`).join('');
+  const items = (d.items && d.items.length ? d.items : [{}]).map((it, i) => {
+    const said = (it.plannerText || (!it.productCode && it.productName) || '') +
+      ((it.plannerFee || (!it.productCode && it.monthlyFee)) ? ' ' + Number(it.plannerFee || it.monthlyFee).toLocaleString() + '원' : '');
+    const picked = it.productCode
+      ? `<div class="pick"><b>${esc(it.productName)}</b> <span class="sub">${esc(it.productCode)}</span><br>
+           규정 <b>${esc(it.rule)}</b>${/^S/.test(it.rule) ? '' : ' <span class="sub">→ EAS엔 S로 접수, 규정 변경은 직접</span>'}
+           · 월 ${Number(it.monthlyFee || 0).toLocaleString()}원${it.isPromo ? ' · 🎁' + esc(it.promoName || '프로모션') : ''}</div>`
+      : `<div class="e" style="font-size:13px;padding:6px 9px;border-radius:6px">아직 안 고름</div>`;
+    return `<div class="itembox"><b class="sub">상품 ${i + 1}${said ? ' · 카톡: ' + esc(said) : ''}</b>
+      ${picked}
+      ${editable ? `<div style="display:flex;gap:6px"><input id="kw${i}" placeholder="제품 검색 (예: 옴니, 550, 세니타)" value="${esc(it.plannerText || (!it.productCode ? it.productName : '') || '')}"
+          onkeydown="if(event.key==='Enter')searchProd(${i})"><button onclick="searchProd(${i})" style="white-space:nowrap">검색</button>
+          ${(d.items || []).length > 1 ? `<button class="danger" onclick="delItem(${i})">삭제</button>` : ''}</div>
+        <div id="sr${i}" style="display:flex;flex-direction:column;gap:6px"></div>` : ''}
+    </div>`;
+  }).join('');
   const res = c.result ? `<details open><summary>러너 결과</summary><pre>${esc(JSON.stringify(c.result, null, 2))}</pre></details>` : '';
   $('editor').innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(c.id)}</b><span class="st">${esc(c.status)}</span></div>
     <div class="msgs">${c.errors.map(e => `<div class="e">✕ ${esc(e)}</div>`).join('')}
-      ${c.warnings.map((w, i) => `<div class="w"><label style="flex-direction:row;align-items:center;gap:6px;color:inherit"><input type="checkbox" class="ack" style="width:auto"> ${esc(w)}</label></div>`).join('')}</div>
+      ${c.warnings.map((w, i) => `<div class="w"><label style="flex-direction:row;align-items:center;gap:6px;color:inherit"><input type="checkbox" class="ack" data-w="${esc(w)}" style="width:auto"> ${esc(w)}</label></div>`).join('')}</div>
     <div class="row">${F('판매인', 'seller.name', c.seller_name)}${F('사번', 'seller.empNo', c.seller_empno)}</div>
-    <div class="row">
-      <label>고객 구분<select data-p="customer.type"><option ${cu.type === '기존' ? 'selected' : ''}>기존</option><option ${cu.type === '신규' ? 'selected' : ''}>신규</option></select></label>
-      ${F('기존 계약번호', 'customer.refContractNo', cu.refContractNo, isF('customer.refContractNo'))}
-    </div>
-    <div class="row">${F('고객명(명의자)', 'customer.name', cu.name, isF('customer.name'))}${F('휴대폰', 'customer.mobile', cu.mobile, isF('customer.mobile'))}</div>
-    ${F('주소', 'customer.address', cu.address, isF('customer.address'))}
+    ${F('기존 계약번호 (필수 — 이 계약으로 고객·주소·계좌를 불러옴)', 'customer.refContractNo', cu.refContractNo, !/^\d{16}$/.test(String(cu.refContractNo || '').replace(/\D/g, '')), 'tel')}
+    <details><summary class="sub">고객 참고 정보 (비워도 됨 — 고객명은 있으면 EAS 화면과 대조)</summary>
+      <div class="row">${F('고객명', 'customer.name', cu.name)}${F('휴대폰', 'customer.mobile', cu.mobile)}</div>
+      ${F('주소', 'customer.address', cu.address)}
+    </details>
     ${items}
     <button onclick="addItem()" ${editable ? '' : 'disabled'}>+ 상품 추가 (같은 집 두 대 이상)</button>
-    <div class="row">${F('예금주', 'payment.holder', pay.holder, isF('payment.holder'))}${F('계좌 복사할 계약번호', 'payment.copyFromContract', pay.copyFromContract, false)}</div>
-    <div class="row">${F('은행', 'payment.bank', pay.bank)}${F('계좌번호', 'payment.account', pay.account)}</div>
-    <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" data-p="payment.holderDiffers" ${pay.holderDiffers ? 'checked' : ''} style="width:auto"> 명의자와 예금주가 다름</label>
+    <details ${pay.account || pay.holderDiffers ? 'open' : ''}><summary class="sub">납부 계좌 — 비우면 기존 계약 계좌 그대로</summary>
+      <div class="row">${F('예금주', 'payment.holder', pay.holder, isF('payment.holder'))}${F('계좌 복사할 계약번호', 'payment.copyFromContract', pay.copyFromContract, false)}</div>
+      <div class="row">${F('은행', 'payment.bank', pay.bank)}${F('계좌번호', 'payment.account', pay.account)}</div>
+      <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" data-p="payment.holderDiffers" ${pay.holderDiffers ? 'checked' : ''} style="width:auto"> 명의자와 예금주가 다름</label>
+    </details>
     <div class="row">${F('설치 희망', 'install.preferred', ins.preferred, isF('install'))}${F('층수', 'install.floor', ins.floor)}</div>
     <label>특이사항 (EAS에 그대로 들어감)<textarea data-p="memo">${esc(d.memo)}</textarea></label>
     <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" data-p="needsPackage" ${d.needsPackage ? 'checked' : ''} style="width:auto"> 패키지 묶기 필요 (저장 후 멈춤)</label>
@@ -248,9 +256,54 @@ function collect() {
     }
     o[path[path.length - 1]] = v;
   });
-  d.items = d.items.filter(it => it && (it.productName || it.rule || it.monthlyFee));
+  d.items = d.items.filter(it => it && (it.productCode || it.productName || it.plannerText));
+  const ref = String(d.customer.refContractNo || '').replace(/\D/g, '');
+  if (!String(d.payment.account || '').replace(/\D/g, '')) d.payment.copyFromContract = ref;
   return { d, seller };
 }
+// ── 제품 검색: 허브 '수수료 검색'과 같은 서버 함수 ──
+function rentalNum(raw) {   // 허브 getRentalNum과 동일 (39.9 / 39900 혼재)
+  if (raw == null) return null;
+  const v = parseFloat(String(raw).split('-')[0].replace(/[^0-9.]/g, ''));
+  return isNaN(v) ? null : Math.round(v < 1000 ? v * 1000 : v);
+}
+function callRaw(fn, args) {
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args, cred: CRED }) })
+    .then(r => r.json()).then(d => { if (!d.ok) throw new Error(d.error || '오류'); return d.result || []; });
+}
+let srch = {};
+async function searchProd(i) {
+  const kw = $('kw' + i).value.trim(); if (!kw) return;
+  const box = $('sr' + i); box.innerHTML = '<div class="sub">검색 중…</div>';
+  const [np, pp] = await Promise.all([callRaw('searchRental', [kw, CRED]).catch(() => []), callRaw('searchPromo', [kw, CRED]).catch(() => [])]);
+  const list = np.map(p => Object.assign({}, p, { isPromo: false })).concat(pp.map(p => Object.assign({}, p, { isPromo: true })));
+  srch[i] = list;
+  const want = Number((cur.card.items[i] || {}).plannerFee || (cur.card.items[i] || {}).monthlyFee || 0);
+  box.innerHTML = list.length ? list.map((p, k) => {
+    // 플래너 금액과 같은 규정을 먼저 선택해 둠
+    let def = 0; p.rules.forEach((r, j) => { if (want && rentalNum(r.rental && r.rental[0]) === want) def = j; });
+    const opts = p.rules.map((r, j) => { const rn = rentalNum(r.rental && r.rental[0]);
+      return `<option value="${j}" ${j === def ? 'selected' : ''}>${esc(r.rule)}${rn ? ' | ' + rn.toLocaleString() + '원' : ''}${want && rn === want ? ' ✓' : ''}</option>`; }).join('');
+    return `<div class="itembox" style="${p.isPromo ? 'background:#fff7ed' : ''}">
+      <div>${p.isPromo ? '🎁 ' : ''}<b>${esc(p.name)}</b> <span class="sub">${esc(p.code)}${p.isPromo ? ' · ' + esc(p.promoName || '') : ''}</span></div>
+      <div style="display:flex;gap:6px"><select id="rs${i}_${k}">${opts}</select><button class="main" onclick="pickProd(${i},${k})">선택</button></div></div>`;
+  }).join('') : '<div class="sub">결과 없음</div>';
+}
+function pickProd(i, k) {
+  const { d } = collect();
+  const p = srch[i][k], r = p.rules[Number($('rs' + i + '_' + k).value)];
+  const old = d.items[i] || {};
+  d.items[i] = {
+    plannerText: old.plannerText || (!old.productCode ? old.productName : '') || '',
+    plannerFee: old.plannerFee || (!old.productCode ? old.monthlyFee : 0) || 0,
+    productName: p.name, productCode: p.code, group: p.group || '',
+    rule: r.rule, monthlyFee: rentalNum(r.rental && r.rental[0]) || 0,
+    isPromo: p.isPromo, promoName: p.promoName || ''
+  };
+  cur.card = d; showEditor(cur);
+}
+function delItem(i) { const { d } = collect(); d.items.splice(i, 1); cur.card = d; showEditor(cur); }
+
 function addItem() { const { d } = collect(); d.items.push({}); cur.card = d; showEditor(cur); }
 
 async function save() {
@@ -262,8 +315,8 @@ async function approve() {
   const { d, seller } = collect();
   const c = await call('intakeSave', cur.id, d, seller.name, seller.empNo);
   if (c.errors.length) { showEditor(c); return toast('오류를 먼저 고쳐 주세요'); }
-  const acks = [...document.querySelectorAll('.ack')];
-  if (c.warnings.length && (acks.length !== c.warnings.length || acks.some(a => !a.checked))) {
+  const checked = [...document.querySelectorAll('.ack')].filter(a => a.checked).map(a => a.dataset.w);
+  if (c.warnings.some(w => checked.indexOf(w) < 0)) {
     showEditor(c); return toast('노란 확인 항목을 모두 체크해 주세요');
   }
   await call('intakeApprove', cur.id, true);
