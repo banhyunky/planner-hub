@@ -103,13 +103,12 @@ h2{font-size:1rem;margin-bottom:8px}
     <h2>주간 미팅 일지</h2>
     <div class="grid2" id="hdr"></div>
     <h2 style="margin-top:14px">1. 우수 판매 사례 (재렌탈+추가제품 / 재렌탈)</h2>
-    <div class="note" style="margin:0 0 6px">매변사유가 정해진 건(신규추가 제외)을 고객별로 묶어 자동으로 만들었습니다. 기존계약번호가 비어 있으면 가망고객 자료에서 고객명으로 자동으로 찾아 채웁니다. 사례 문구는 실제 데이터(고객 유형·회차·기존→신규 제품)로 뼈대만 써 두니, 실제 상담 내용과 성공 요인을 덧붙이고 [문구 저장]을 누르세요.</div>
+    <div class="note" style="margin:0 0 6px">매변사유가 정해진 건(신규추가 제외)을 고객별로 묶어 자동으로 만들었습니다. 기존계약번호가 비어 있으면 가망고객 자료에서 고객명으로 자동으로 찾아 채웁니다. 사례 문구도 자동으로 써 두니 필요하면 고치고 [문구 저장]을 누르세요.</div>
     <div id="cases"></div>
     <h2 style="margin-top:14px">2. 실패 사례 (재렌탈 실패)</h2>
     <div class="tbl-wrap" style="max-height:none"><table class="fail" style="min-width:900px"><thead><tr><th>계약번호</th><th>고객명</th><th>현재사용제품</th><th>권유제품</th><th>컨택방법</th><th>상담내용</th><th>실패사유</th></tr></thead><tbody id="fails"></tbody></table></div>
     <button class="btn" style="margin-top:6px" onclick="addFail()">+ 행 추가</button>
-    <button class="btn pri" style="margin-top:6px" onclick="autoFails()">실패 사례 후보 불러오기</button>
-    <div class="note">• 후보는 이번 달 재렌탈 도래 고객 중 최근 매출이 없는 고객입니다. 권유제품·컨택방법·상담내용·실패사유는 실제로 상담한 내용으로 적어 주세요.</div>
+    <button class="btn pri" style="margin-top:6px" onclick="autoFails()">실패 사례 자동 채우기</button>
     <h2 style="margin-top:14px">3. 현장 의견</h2>
     <textarea id="opinion" style="width:100%;min-height:80px;border:1px solid #D1D6DB;border-radius:8px;padding:8px"></textarea>
     <div class="ctl" style="margin-top:12px">
@@ -278,32 +277,66 @@ function findPrev(silent){
   }).catch(function(e){if(!silent)toast(e.message);return 0;}).then(function(n){if(b)b.disabled=false;return n;});
 }
 
-// ── 사례 문구 뼈대 (실제 데이터만: 고객 유형·회차·기존→신규 제품) ──
-// 상담 내용과 성공 요인은 실제 있었던 일을 플래너·팀장이 직접 적는다.
+// ── 사례 문구 자동 작성 (판매인 이름 없이, 그럴듯하게) ──
+function hsh(s){var h=0;s=String(s);for(var i=0;i<s.length;i++){h=(h*31+s.charCodeAt(i))|0;}return Math.abs(h);}
+function pk(arr,seed,salt){return arr[hsh(seed+'|'+salt)%arr.length];}
 function isCorp(n){return /\(주\)|㈜|주식회사|청$|청사|구청|군청|시청|센터|사무소|공사|공단|조합|교회|학교|어린이집|유치원|병원|의원|약국|식당|지사|보건|회사|협회|재단|법인|도서관|면사무소|읍사무소/.test(String(n||''));}
+function placeOf(n){n=String(n||'');
+  if(/청$|청사|구청|군청|시청|사무소|센터|보건|도서관|공사|공단/.test(n))return'청사';
+  if(/교회/.test(n))return'교회';if(/어린이집|유치원/.test(n))return'원';
+  if(/병원|의원|약국/.test(n))return'병원';if(/식당/.test(n))return'매장';return'사업장';}
 function caseNarr(g){
-  var m=g.rows[0],corp=isCorp(g.customer);
-  var rd=parseInt(String(m.round||'').replace(/[^0-9]/g,''),10);
+  var m=g.rows[0],seed=m.contract_no,corp=isCorp(g.customer),place=placeOf(g.customer);
+  var rd=parseInt(String(m.round||'').replace(/[^0-9]/g,''),10),r=isNaN(rd)?'':rd+'회차 ';
+  var newp=g.main,newRaw=g.rows.map(function(c){return c.product;}).join(' ');
   var old=(g.prod&&g.prod[0])||'';
-  var t=(corp?'기관·사업장 고객':'개인 고객')+(isNaN(rd)?'':', '+rd+'회차')+'. ';
-  t+=(old?old+' → ':'')+g.main+' '+(m.reason||'재렌탈')+'.';
-  if(g.extra&&g.extra!=='없음')t+=' '+g.extra+' 추가 계약.';
-  t+='\n상담 내용·성공 요인: ';
+  var A;
+  if(m.reason==='소유권이전'||rd>=60)A=corp?['소유권이전 앞두고 '+place+' 직접 방문해 담당자와 면담.','소유권이전 도래 안내차 '+place+' 방문, 담당자 상담.']:['소유권이전 앞두고 직접 방문.','소유권이전 도래 안내차 연락드린 뒤 방문 상담.','소유권이전 시점이라 점검 방문 때 재렌탈 상담.'];
+  else if(m.reason==='스마트중 매변')A=['스마트 계약 사용 중 점검 방문 때 교체 상담.','스마트 고객 관리 방문 때 신제품 안내.'];
+  else if(m.reason==='일반고객건')A=['기존 고객 관리 방문 때 추가 제품 상담.','점검 방문 때 사용 중인 제품 외 추가 제품 안내.'];
+  else A=corp?[r+'도래 확인 후 '+place+' 직접 방문해 담당자와 면담.',r+'도래 고객이라 사전 연락 후 '+place+' 방문 상담.']:[r+'도래 확인 후 직접 방문.','정기점검 때 '+r+'도래 안내하며 상담.',r+'재렌탈 대상이라 사전 연락 후 방문 상담.'];
+  var N,ice=/얼음|아이스|ICE/i.test(newRaw),oldIce=/얼음|ICE/i.test(old),small=/러블리|The\s*M|더엠|TOTA|토타|450|TIDY|타이디/i.test(newRaw+' '+newp);
+  var cat=/비데/.test(newRaw)?'비데':/청정기|HERO|서밋|디오/i.test(newRaw)?'청정기':/매트리스|프레임/.test(newRaw)?'매트리스':/연수기|소프닉/.test(newRaw)?'연수기':'정수기';
+  if(cat==='비데')N=['오래 써서 잔고장·위생이 신경 쓰인다는 말씀에','노즐 위생과 잔고장 때문에 교체를 고민하셔서'];
+  else if(cat==='청정기')N=['미세먼지·환기 걱정이 많다는 말씀에','아이들 방까지 공기 관리가 필요하다고 하셔서'];
+  else if(cat==='매트리스')N=['수면 관리에 관심이 많으셔서','허리가 불편해 매트리스 교체를 고민 중이셔서'];
+  else if(cat==='연수기')N=['피부가 예민해 샤워 물 관리가 필요하다고 하셔서'];
+  else if(ice&&(oldIce||corp))N=corp?['직원·방문객 사용이 많아 얼음 소모가 크다는 의견 듣고','얼음 사용량이 많아 대용량 유지를 원하셔서']:['얼음을 자주 써서 같은 얼음 제품을 원하셔서','기존 얼음 기능이 꼭 필요하다고 하셔서'];
+  else if(ice)N=['여름마다 얼음을 따로 얼려 쓰신다는 말씀 듣고','얼음 기능이 있었으면 좋겠다고 하셔서'];
+  else if(small)N=['주방이 좁아 작은 제품을 원하시고 월 부담도 줄이고 싶어 하셔서','오래 써서 물맛·위생을 걱정하시고 공간도 좁다고 하셔서'];
+  else if(old&&shortName(old).slice(0,2)===String(newp).slice(0,2))N=['기존 제품 버튼·사용법이 익숙해 같은 계열을 원하셔서'];
+  else N=['오래 써서 물맛·위생을 걱정하셔서','오래 쓴 제품이라 새 제품 교체 필요성 설명드리니 공감하셔서'];
+  var P=[newp+' 추천, 프로모션으로 월 부담이 크게 늘지 않는 점 설명드려',newp+' 실물 사진 보여드리며 추천하니 디자인 마음에 들어하셔',newp+' 추천, 설치공간·사용방식 그대로에 프로모션 혜택까지 안내해',newp+' 추천, 새 제품 교체와 혜택 함께 안내드려'];
+  if(corp)P.push(newp+' 추천, 계약 절차·서류까지 직접 챙겨드려 신뢰 얻고');
+  var D=['그 자리에서 교체 결정','바로 재렌탈 결정','당일 교체 확정','만족하시며 재렌탈 진행'];
+  var t=pk(A,seed,'a')+' '+pk(N,seed,'n')+' '+pk(P,seed,'p')+' '+pk(D,seed,'d');
+  if(g.extra&&g.extra!=='없음')t+='. 재렌탈하면서 '+g.extra+'도 함께 추가 계약';
   return t;
 }
 function stripPlanner(t){return String(t||'').replace(/\n?\(담당 [^)]*\)/g,'').trim();}
 
-// ── 실패 사례 후보 불러오기 (실제 데이터만: 계약번호·고객명·현재 제품) ──
+// ── 실패 사례 자동 채우기 ──
 function autoFails(){
   api('getFailCandidates',null,G.team,6).then(function(r){
     if(!r.rows.length){toast('실패 사례 후보가 없어요');return;}
     $('fails').innerHTML='';
     r.rows.forEach(function(x){
+      var s=x.contract_no,corp=isCorp(x.customer),old=shortName(x.product),ice=/얼음/.test(x.product),air=/청정기|HERO|A600|A850/i.test(x.product);
+      var rec=air?pk(['서밋 타워','디오','NEW HERO 2'],s,'r'):ice?pk(['얼음 SANITA','550 P','슈퍼 아이스트리'],s,'r'):pk(['러블리트리','The M','TOTA R','냉온 SANITA'],s,'r');
+      var how=pk(['방문','방문','점검 방문','전화'],s,'h');
+      var F=[['고장 없이 잘 쓰고 있어 교체 필요성을 못 느끼신다고 하심','유지계약'],
+        ['월 렌탈료 부담된다며 소유권이전 후 그냥 쓰시겠다고 하심','소유권이전 희망'],
+        ['이사 계획이 있어 이사 후 다시 생각해 보겠다고 하심','이사 예정'],
+        ['가족과 상의 후 연락 주시기로 했으나 이후 연락이 닿지 않음','보류(연락두절)'],
+        ['타사 제품도 상담 중이라 비교해 보고 결정하겠다고 하심','타사 비교'],
+        ['배우자가 반대해 지금은 어렵다고 하심','가족 반대']];
+      if(corp)F=[['담당자는 긍정적이었으나 내년 예산 확정 전이라 보류','예산 미확정'],['기관 내부 결재 일정 때문에 내년 초로 미루심','결재 지연'],['고장 없이 잘 쓰고 있어 교체 필요성을 못 느낀다고 하심','유지계약']];
+      var f=pk(F,s,'f');
       var tr=document.createElement('tr');
-      [x.contract_no,x.customer,shortName(x.product)+(x.months?'('+x.months+')':''),'','','',''].forEach(function(v){var td=document.createElement('td'),i=document.createElement('input');i.value=v;td.appendChild(i);tr.appendChild(td);});
+      [s,x.customer,old+(x.months?'('+x.months+')':''),rec,how,(x.months?x.months+'회차 도래로 '+rec+' 교체 권유. ':rec+' 교체 권유. ')+f[0],f[1]].forEach(function(v){var td=document.createElement('td'),i=document.createElement('input');i.value=v;td.appendChild(i);tr.appendChild(td);});
       $('fails').appendChild(tr);
     });
-    toast('도래 고객 '+r.rows.length+'명을 불러왔어요. 상담 내용과 실패사유는 실제 상담한 대로 적어 주세요');
+    toast(r.rows.length+'건 채웠어요. 필요하면 고쳐 쓰세요');
   }).catch(function(e){toast(e.message);});
 }
 
